@@ -105,6 +105,12 @@ test('continueTarget ignores given scores and can pick today\'s daily', () => {
   assert.deepEqual(continueTarget([started], catalog, daily), { target: 'daily', title: 'Daily puzzle', elapsedSec: 252, filled: 2, total: 6, cells: [1, 1, null, null] })
 })
 
+test('continueTarget does not count scores missing from a saved draft as filled', () => {
+  const draft = draftFor('camp3', { m1: [2, null] }, '2026-11-21T10:00:00.000Z')
+  for (const id of ['m2', 'm3', 'm4', 'm5']) draft.snapshot.inputs[id] = {} as Draft['snapshot']['inputs'][string]
+  assert.equal(continueTarget([draft], catalog, null, cache('camp3'))?.filled, 1)
+})
+
 test('packSummary counts solved levels and ignores revealed results in BEST', () => {
   const list = [saved('camp1', 'COMPLETED', 150), saved('camp2', 'COMPLETED', 90, true), saved('camp3', 'COMPLETED', 112), saved('camp31', 'COMPLETED', 20)]
   const summary = packSummary('BEGINNER', catalog, list)

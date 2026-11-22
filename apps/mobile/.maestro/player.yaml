@@ -6,7 +6,7 @@ appId: ${APP_ID}
     clearState: false
     stopApp: true
 - assertVisible: "scorelogic"
-- assertVisible: "Campaign"
+- assertVisible: "CAMPAIGN"
 - tapOn: "Expert pack.*"
 - assertVisible: "Expert"
 - scrollUntilVisible:

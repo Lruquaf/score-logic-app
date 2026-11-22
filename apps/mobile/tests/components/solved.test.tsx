@@ -279,7 +279,7 @@ test('after Reveal the board stays read-only with answer cells and the revealed 
     const cell = screen.getByRole('button', { name: 'Northbank home score against Rovers, 1, answer' })
     expect(cell).toBeDisabled()
     expect(cell).toHaveStyle({ backgroundColor: color.card })
-    expect(within(cell).getByText('Answer', { includeHiddenElements: true })).toBeTruthy()
+    expect(within(cell).getByText('ANSWER', { includeHiddenElements: true })).toBeTruthy()
     expect(screen.queryByRole('button', { name: /needs another look|, entered$/ })).toBeNull()
     expect(h.success()).toBe(0)
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium)

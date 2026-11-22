@@ -83,7 +83,7 @@ async function open(options: Options = {}) {
 test('Home previews the public daily without starting an attempt', async () => {
   const h = await open()
   try {
-    expect(await screen.findByText('Today · 20 NOV')).toBeVisible()
+    expect(await screen.findByText('TODAY · 20 NOV')).toBeVisible()
     expect(within(screen.getByTestId('daily-card')).getByText('Medium')).toBeVisible()
     expect(h.reads.some(url => url.endsWith('/commands'))).toBe(false)
     expect(h.reads.some(url => url.includes('/attempt'))).toBe(false)

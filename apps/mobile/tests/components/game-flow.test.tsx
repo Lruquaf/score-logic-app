@@ -161,7 +161,7 @@ test('a hinted cell gets the hint style and the label "hint"', async () => {
     const hinted = screen.getByRole('button', { name: 'Northbank home score against Rovers, 1, hint' })
     expect(hinted).toBeDisabled()
     expect(hinted).toHaveStyle({ backgroundColor: color.hint })
-    expect(within(hinted).getByText('Hint', { includeHiddenElements: true })).toBeTruthy()
+    expect(within(hinted).getByText('HINT', { includeHiddenElements: true })).toBeTruthy()
   } finally { await h.close() }
 })
 

@@ -14,8 +14,9 @@ export function Txt({ variant, weight, color, style, children, ...rest }: TxtPro
     fontSize: v.fontSize,
     color: color ?? colors.ink,
     ...('letterSpacing' in v ? { letterSpacing: v.letterSpacing } : null),
-    ...(variant === 'label' ? { textTransform: 'uppercase' } : null),
     ...(variant === 'cell' || variant === 'stat' ? { fontVariant: ['tabular-nums'] } : null),
   }
-  return <Text {...rest} style={[base, style]}>{children}</Text>
+  // textTransform follows the device locale (Turkish turns i into İ); UI copy is English, so uppercase in JS: String#toUpperCase is locale-independent by spec.
+  const text = variant === 'label' ? React.Children.map(children, child => typeof child === 'string' ? child.toUpperCase() : child) : children
+  return <Text {...rest} style={[base, style]}>{text}</Text>
 }

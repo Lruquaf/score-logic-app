@@ -24,7 +24,7 @@ test('Stats displays every metric and the latest six records with canonical time
     // TIME.
     for (const label of ['Average, 04:00', 'Total played, 1h 52m', 'Best streak, 7 days']) expect(screen.getByLabelText(label)).toBeVisible()
     // RECENT: the latest six records with their official saved times.
-    expect(screen.getByText('Recent')).toBeVisible()
+    expect(screen.getByText('RECENT')).toBeVisible()
     expect(await screen.findAllByRole('button', { name: /^Open .+ puzzle$/ })).toHaveLength(6)
     expect(screen.getAllByText('Official saved time: 02:05')).toHaveLength(2)
   } finally { await h.close() }

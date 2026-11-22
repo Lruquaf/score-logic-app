@@ -48,7 +48,7 @@ export function continueTarget(drafts: Draft[], catalog: CatalogItem[], daily: P
       target: isDaily ? 'daily' : item!.id,
       title: isDaily ? 'Daily puzzle' : `${cap(item!.campaignPack)} · Level ${item!.campaignLevel}`,
       elapsedSec: snapshot.elapsedTimeSec ?? 0,
-      filled: matches.filter(score => score.home !== null && score.away !== null).length,
+      filled: matches.filter(score => score.home != null && score.away != null).length,
       total: matches.length,
       cells: cells.slice(0, 4),
     }

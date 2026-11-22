@@ -2,7 +2,7 @@ import type {} from 'react-native-reanimated/lib/typescript/jestUtils/index.nati
 import React, { createRef } from 'react'
 import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-native'
 import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
-import { Button, Icon, iconNames, Press3D, PressRow, Sheet, SheetScope, ToastProvider, useToast } from '../../src/ui/kit'
+import { Button, Icon, iconNames, Press3D, PressRow, Sheet, SheetScope, ToastProvider, Txt, useToast } from '../../src/ui/kit'
 
 test('Press3D disabled ignores presses and exposes disabled state', async () => {
   const onPress = jest.fn()
@@ -327,4 +327,10 @@ test('focus rings show on the home, level, more-sheet and analysis pressables', 
     await fireEvent(screen.getByRole('button', { name }), 'focus')
     expect(screen.getByRole('button', { name })).toHaveStyle({ outlineWidth: 3 })
   }
+})
+
+test('label text is uppercased in JS, not by locale-dependent textTransform (a Turkish device would show a dotted İ)', async () => {
+  await render(<Txt variant="label">Continue · campaign</Txt>)
+  const node = screen.getByText('CONTINUE · CAMPAIGN')
+  expect(StyleSheet.flatten(node.props.style).textTransform).toBeUndefined()
 })
