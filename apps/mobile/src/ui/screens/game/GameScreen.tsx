@@ -5,7 +5,7 @@ import { Button, IconButton, SheetScope, Txt, haptic, useToast } from '../../kit
 import { useReducedMotionPreference } from '../../motion/useReducedMotion.ts'
 import { analyzeModeFor } from '@scorelogic/contracts'
 import { boardKey, boardVerdict, checkedFeedback, twoPanelLayout } from '../../../core/game-view.ts'
-import type { GameState } from '../../../core/controller.ts'
+import { editBlockingCommand, type GameState } from '../../../core/controller.ts'
 import { terminal } from '../../../core/puzzle.ts'
 import type { Draft, Envelope, Puzzle, PuzzleData } from '../../../core/types.ts'
 import type { Services } from '../../services.ts'
@@ -65,7 +65,8 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
   const { reduced, resolved } = useReducedMotionPreference()
   const progress = state.data?.data.progress ?? null
   const finished = terminal(progress)
-  const editBlocked = finished || Boolean(state.conflict) || state.loading || state.pending
+  // A background progress save never blocks editing; official commands do (editBlockingCommand).
+  const editBlocked = finished || Boolean(state.conflict) || state.loading || editBlockingCommand(state)
   const feedback = checkedFeedback(puzzle, draft, state.checked)
   const { active, select, write, clear, erase, notes, toggleNotes, legacyNote, clearNote } = useBoardSelection(controller, puzzle, draft)
   const snapshot = draft.snapshot

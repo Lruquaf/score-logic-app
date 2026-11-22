@@ -36,6 +36,14 @@ function entriesEqual(a: Draft, payload: Record<string, unknown>) {
   return JSON.stringify(a.snapshot.inputs) === JSON.stringify(progress?.inputs) && JSON.stringify(a.snapshot.notes) === JSON.stringify(progress?.notes)
 }
 
+/**
+ * A pending command that freezes the board. A background progress save never does: edits made while it is in
+ * flight stay local and dirty, and the next save sends them. Official commands (hint, submit, reveal, attempt) do.
+ */
+export function editBlockingCommand(state: Pick<GameState, 'pending' | 'pendingType'>) {
+  return state.pending && state.pendingType !== 'progress'
+}
+
 export class PuzzleController {
   client: SessionClient
   store: DraftStore
@@ -141,8 +149,8 @@ export class PuzzleController {
     if (target === 'daily' && response.data.puzzle.mode === 'daily') await this.store.savePuzzle(owner, 'daily', response)
   }
   setScore(matchId: string, side: Side, value: string) {
-    const { data, draft, pending, conflict } = this.state
-    if (this.editsLocked || !data || !draft || conflict || this.state.loading || terminal(data.data.progress) || pending) return false
+    const { data, draft, conflict } = this.state
+    if (this.editsLocked || !data || !draft || conflict || this.state.loading || terminal(data.data.progress) || editBlockingCommand(this.state)) return false
     if (!data.data.puzzle.matches.some(match => match.id === matchId) || source(data.data.puzzle, draft.snapshot, matchId, side) !== 'entry' || !/^(?:\d{1,2})?$/.test(value) || Number(value) > 19) return false
     const snapshot = JSON.parse(JSON.stringify(draft.snapshot)) as Draft['snapshot']
     snapshot.inputs[matchId] ??= { home: null, away: null }
@@ -155,8 +163,8 @@ export class PuzzleController {
     return true
   }
   setNote(matchId: string, value: string) {
-    const { data, draft, pending, conflict } = this.state
-    if (this.editsLocked || !data || !draft || conflict || this.state.loading || terminal(data.data.progress) || pending) return
+    const { data, draft, conflict } = this.state
+    if (this.editsLocked || !data || !draft || conflict || this.state.loading || terminal(data.data.progress) || editBlockingCommand(this.state)) return
     const snapshot = JSON.parse(JSON.stringify(draft.snapshot)) as Draft['snapshot']
     if (!data.data.puzzle.matches.some(match => match.id === matchId)) return
     snapshot.notes[matchId] = { home: draft.snapshot.notes[matchId]?.home ?? '', away: draft.snapshot.notes[matchId]?.away ?? '', match: value.slice(0, 180) }
@@ -177,8 +185,8 @@ export class PuzzleController {
     return this.writeSideNote(matchId, side, '', () => true)
   }
   private writeSideNote(matchId: string, side: Side, text: string, allowed: (current: string) => boolean) {
-    const { data, draft, pending, conflict } = this.state
-    if (this.editsLocked || !data || !draft || conflict || this.state.loading || terminal(data.data.progress) || pending) return false
+    const { data, draft, conflict } = this.state
+    if (this.editsLocked || !data || !draft || conflict || this.state.loading || terminal(data.data.progress) || editBlockingCommand(this.state)) return false
     if (!data.data.puzzle.matches.some(match => match.id === matchId) || source(data.data.puzzle, draft.snapshot, matchId, side) !== 'entry') return false
     const existing = draft.snapshot.notes[matchId]
     if (!allowed(existing?.[side] ?? '')) return false
@@ -389,8 +397,13 @@ export class PuzzleController {
       (current.draft.revision !== progress.revision || current.draft.attemptId !== (progress.currentAttempt?.id ?? null) || terminal(progress))
     const firstAttemptDraft = current.draft?.dirty && current.draft.attemptId === null && pending.body.type === 'attempt' && pending.body.payload.kind === 'STANDARD' && !pending.body.payload.forceNew ? { ...current.draft, attemptId: progress.currentAttempt?.id ?? null } : null
     const newerDraft = firstAttemptDraft ?? (current.draft && pending.body.type === 'progress' && !entriesEqual(current.draft, pending.body.payload) ? current.draft : null)
-    const draft = needsChoice ? current.draft! : mergeDraft(current.data.data.puzzle, progress, pending.owner, newerDraft, true)
+    let draft = needsChoice ? current.draft! : mergeDraft(current.data.data.puzzle, progress, pending.owner, newerDraft, true)
     await this.store.acknowledge(pending, draft)
+    // Edits stay open during a progress save, so the player may have typed while the receipt was being stored.
+    // That newer board wins over the receipt's copy and stays dirty for the next save.
+    const latest = this.state.draft
+    const typed = pending.body.type === 'progress' && !needsChoice && latest !== current.draft && latest?.owner === pending.owner && latest.puzzleId === pending.puzzleId && latest.dirty
+    if (typed) draft = mergeDraft(current.data.data.puzzle, progress, pending.owner, latest, true)
     const data = { data: { puzzle: current.data.data.puzzle, progress }, meta: oldReceipt ? current.data.meta : response.meta }
     this.clock.align(data.meta.serverTime)
     this.serverOffset = Date.parse(data.meta.serverTime) - Date.now()
@@ -398,9 +411,10 @@ export class PuzzleController {
       : response.data.result.hint?.message ?? response.data.result.feedback?.message ?? (pending.body.type === 'reveal' ? 'Answer shown. This assisted attempt does not unlock a level.' : progress.currentAttempt?.status === 'SOLVED' ? 'Puzzle solved. Your result is saved.' : null)
     const checked = !oldReceipt && pending.body.type === 'submit' && response.data.result.feedback
       ? { owner: pending.owner, puzzleId: pending.puzzleId, attemptId: draft.attemptId, key: boardKey(data.data.puzzle, pending.body.payload.inputs as typeof draft.snapshot.inputs), feedback: response.data.result.feedback }
-      : pending.body.type === 'progress' ? current.checked : null
+      : pending.body.type === 'progress' ? this.state.checked : null
     if (pending.body.type === 'attempt' || pending.body.type === 'reveal') { this.analysisTicket++; this.publish({ analysis: null, analyzing: false, analysisError: null }) }
     this.publish({ data, draft, checked, pending: false, pendingType: null, localSaved: true, offline: false, notice, error: null, failure: null, conflict: needsChoice ? data : null })
+    if (typed) await this.persist(draft).catch(() => undefined) // persist() reports a failed device save itself.
     await this.cache(data, pending.owner, this.target)
     return response.data
   }

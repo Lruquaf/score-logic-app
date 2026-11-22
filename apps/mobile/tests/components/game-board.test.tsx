@@ -34,10 +34,13 @@ afterEach(() => { jest.restoreAllMocks() })
 async function game(id = 'ckscorepuzzledaily000000001') {
   const current = examplePuzzle(id) as Puzzle, canonical = progress(current), database = store(), saved = vault(), rng = random()
   const commands: string[] = []
+  let gate: Promise<void> | null = null
   await saved.set('session', identity())
   const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async (url, request) => {
     if (url.endsWith('/commands')) {
-      const body = JSON.parse(String(request?.body)); commands.push(body.type); canonical.revision++
+      const body = JSON.parse(String(request?.body)); commands.push(body.type)
+      if (body.type === 'progress' && gate) { const wait = gate; gate = null; await wait }
+      canonical.revision++
       if (body.type === 'progress') canonical.currentState = clone(body.payload.progress)
       return json(envelope({ commandId: body.commandId, revision: canonical.revision, result: { progress: canonical } }))
     }
@@ -49,7 +52,9 @@ async function game(id = 'ckscorepuzzledaily000000001') {
   const view = await render(<SafeAreaProvider><AppRoot services={services} /></SafeAreaProvider>)
   await userEvent.press(screen.getByRole('button', { name: 'Play' }))
   await screen.findByTestId('game-screen')
-  return { services, view, commands, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
+  /** Holds the next progress save open until the returned release is called. */
+  const hold = () => { let release!: () => void; gate = new Promise<void>(resolve => { release = resolve }); return () => release() }
+  return { services, view, commands, hold, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
 }
 // Labels name the team and its opponent, so each score cell has a unique label.
 const cell = (label: string) => screen.getAllByRole('button', { name: label })[0]
@@ -73,6 +78,26 @@ test('tapping a cell and pressing keypad 2 writes the score and moves focus to t
     expect(draft(h).m1.home).toBe(2)
     expect(cell('Northbank home score against Rovers, 2, entered')).not.toBeSelected()
     expect(cell('Rovers away score against Northbank, empty, entered')).toBeSelected()
+  } finally { await h.close() }
+})
+
+test('the keypad and cells stay enabled while the draft autosaves, and a digit typed meanwhile is kept', async () => {
+  const h = await game()
+  try {
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
+    await userEvent.press(screen.getByRole('button', { name: '2' }))
+    const release = h.hold()
+    let saving!: Promise<unknown>
+    await act(async () => { saving = h.services.controller.sync() })
+    expect(h.services.controller.getSnapshot().pendingType).toBe('progress')
+    expect(screen.getByRole('button', { name: '3' })).toBeEnabled()
+    expect(cell('Northbank home score against Rovers, 2, entered')).toBeEnabled()
+    await userEvent.press(screen.getByRole('button', { name: '3' }))
+    expect(draft(h).m1.away).toBe(3)
+    await act(async () => { release(); await saving })
+    expect(draft(h).m1.home).toBe(2)
+    expect(draft(h).m1.away).toBe(3)
+    expect(h.services.controller.getSnapshot().draft!.dirty).toBe(true)
   } finally { await h.close() }
 })
 
