@@ -47,8 +47,8 @@ function AnalysisValue({ id, target, cell, points }: { id: string; target: numbe
   const tone = cell?.tone ?? 'none'
   return (
     <View style={[styles.cell, points ? styles.ptsCell : styles.numCell]}>
-      <Txt testID={`target-${id}`} variant="body" weight={points ? 800 : 500} color={struck ? color.faint : points ? color.forest : color.ink} maxFontSizeMultiplier={1.3}
-        style={tableStyles.tabular}>{target}</Txt>
+      <Txt testID={`target-${id}`} variant="body" weight={points ? 800 : 700} color={struck ? color.muted : points ? color.forest : color.ink} maxFontSizeMultiplier={1.3}
+        style={[tableStyles.tabular, styles.target]}>{target}</Txt>
       {struck ? <View testID={`strike-${id}`} style={styles.strike} /> : null}
       {struck && cell ? (
         <Txt testID={`remaining-${id}`} variant="body" weight={800} maxFontSizeMultiplier={1.2}
@@ -64,6 +64,7 @@ function AnalysisValue({ id, target, cell, points }: { id: string; target: numbe
 const styles = StyleSheet.create({
   // Same flex as FinalTable's num/pts text columns, so the switch causes no layout shift.
   cell: { alignItems: 'center', justifyContent: 'center' },
+  target: { fontSize: 14 },
   numCell: { flex: tableStyles.num.flex },
   ptsCell: { flex: tableStyles.pts.flex },
   strike: { position: 'absolute', left: '22%', right: '22%', top: '50%', height: 1.5, backgroundColor: color.danger, borderRadius: 1, transform: [{ rotate: '-28deg' }] },

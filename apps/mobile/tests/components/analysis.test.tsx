@@ -9,6 +9,7 @@ import { PuzzleController } from '../../src/core/controller'
 import { LifecycleCoordinator, MobileRuntime } from '../../src/core/runtime'
 import { exampleAnalysis, examplePuzzle } from '../../src/design/fixtures'
 import { color } from '../../src/ui/theme/tokens'
+import { tableStyles } from '../../src/ui/screens/game/FinalTable'
 import type { Puzzle } from '../../src/core/types'
 import type { Services } from '../../src/ui/services'
 import { clone, envelope, identity, json, origin, progress, random, store, vault } from '../helpers'
@@ -87,6 +88,10 @@ test('each metric shows the target large and remaining top-right; struck values 
     await act(async () => { h.services.controller.setScore('m1', 'home', '5'); h.services.controller.setScore('m1', 'away', '0') })
     await waitFor(() => expect(screen.getByTestId('remaining-t0-goalsFor')).toHaveTextContent('−4'))
     expect(screen.getByTestId('target-t0-goalsFor')).toHaveTextContent('3')
+    // The target is the large, bold figure; a struck target stays readable (mid grey), on the Final Table's line height.
+    expect(style('target-t0-goalsFor')).toMatchObject({ fontSize: 14, fontFamily: 'FigtreeBold', color: color.muted, lineHeight: tableStyles.tabular.lineHeight })
+    expect(style('target-t3-points')).toMatchObject({ fontSize: 14, fontFamily: 'FigtreeExtraBold', color: color.forest, lineHeight: tableStyles.tabular.lineHeight })
+    expect(style('remaining-t0-goalsFor').fontSize).toBeLessThan(style('target-t0-goalsFor').fontSize)
     expect(style('remaining-t0-goalsFor').color).toBe(color.danger)
     expect(style('strike-t0-goalsFor')).toMatchObject({ position: 'absolute', height: 1.5, backgroundColor: color.danger })
     expect(style('strike-t0-goalsFor').transform).toEqual([{ rotate: '-28deg' }])

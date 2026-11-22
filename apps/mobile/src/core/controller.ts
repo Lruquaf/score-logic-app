@@ -60,7 +60,7 @@ export class PuzzleController {
   private rateTimer: ReturnType<typeof setTimeout> | undefined
   private autoInFlight: string | null = null
   private autoFollowUp = false
-  private autoSuperseded = -1
+  private autoRunTicket = -1
   private lastAnalysisStart = -Infinity
   private state: GameState = { identity: null, data: null, draft: null, loading: false, localSaved: true, offline: false, busy: null, pending: false, pendingType: null, error: null, failure: null, notice: null, conflict: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }
   constructor(client: SessionClient, store: DraftStore, random: RandomSource) { this.client = client; this.store = store; this.random = random }
@@ -230,7 +230,7 @@ export class PuzzleController {
       if (this.state.autoAnalysis || this.state.analysisPaused) this.publish({ autoAnalysis: false, analysisPaused: null })
       return
     }
-    if (!this.state.autoAnalysis) this.publish({ autoAnalysis: true, analysisPaused: this.online && !this.state.offline ? null : 'offline' })
+    if (!this.state.autoAnalysis) this.publish({ autoAnalysis: true, analysisPaused: this.online ? null : 'offline' })
     this.requestAnalysis()
   }
   /**
@@ -256,11 +256,13 @@ export class PuzzleController {
     const key = boardKey(data.data.puzzle, draft.snapshot.inputs)
     if (this.autoInFlight !== null) {
       // One request at a time: drop the in-flight result if its board is no longer current, then follow up once.
-      if (this.autoInFlight !== key && this.autoSuperseded !== this.analysisTicket) { this.autoSuperseded = this.analysisTicket; this.analysisTicket++ }
+      if (this.autoInFlight !== key && this.autoRunTicket === this.analysisTicket) this.analysisTicket++
       this.autoFollowUp = true
       return
     }
-    if (!this.online || this.state.offline) { if (this.state.analysisPaused !== 'offline') this.publish({ analysisPaused: 'offline' }); return } // setOnline(true) and load() retry
+    // Only the device's connectivity pauses analysis; setOnline(true) retries. A cached or unconfirmed board (`state.offline`)
+    // can still be analyzed read-only once the device is online; a failed request stays silent.
+    if (!this.online) { if (this.state.analysisPaused !== 'offline') this.publish({ analysisPaused: 'offline' }); return }
     if (this.state.analysisPaused === 'offline') this.publish({ analysisPaused: null })
     if (this.state.analysis?.key === key) return
     const wait = this.lastAnalysisStart + this.analysisTiming.gap - Date.now()
@@ -276,7 +278,7 @@ export class PuzzleController {
     const inputs = JSON.parse(JSON.stringify(draft.snapshot.inputs)) as typeof draft.snapshot.inputs
     const owned = () => !this.disposed && this.state.identity?.id === identity.id && this.state.draft?.puzzleId === draft.puzzleId && this.state.draft.attemptId === draft.attemptId
     const valid = () => owned() && ticket === this.analysisTicket
-    this.autoInFlight = key; this.autoFollowUp = false; this.lastAnalysisStart = Date.now()
+    this.autoInFlight = key; this.autoRunTicket = ticket; this.autoFollowUp = false; this.lastAnalysisStart = Date.now()
     this.publish({ analyzing: true, analysisError: null })
     try {
       const response = await this.client.call(`/puzzles/${encodeURIComponent(puzzle.id)}/analyze`, { method: 'POST', body: JSON.stringify({ inputs }) }, analyzeBoardDataSchema, identity.id)
@@ -292,7 +294,8 @@ export class PuzzleController {
       }
     } finally {
       this.autoInFlight = null
-      if (owned() && (ticket === this.analysisTicket || ticket === this.autoSuperseded)) this.publish({ analyzing: false })
+      // Superseded or not, this run is over; only an owner change (already reset) skips this.
+      if (owned()) this.publish({ analyzing: false })
       if (this.autoFollowUp) { this.autoFollowUp = false; this.fireAnalysis() }
     }
   }

@@ -152,7 +152,7 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
   }, [controller, currentKey, state.analysis])
   const toggleAnalysis = useCallback(() => { close(); setCheckedKey(null); controller.setAutoAnalysis(!controller.getSnapshot().autoAnalysis) }, [close, controller])
   const analysisView = analysisOn && analyzeMode ? <>
-    <AnalysisStatus mode={analyzeMode} analyzing={state.analyzing} paused={state.offline ? 'offline' : state.analysisPaused} verdict={verdict}
+    <AnalysisStatus mode={analyzeMode} analyzing={state.analyzing} paused={state.analysisPaused} verdict={verdict}
       onCheck={checkBoard} onDone={() => { setCheckedKey(null); controller.setAutoAnalysis(false) }} />
     <AnalysisTable puzzle={puzzle} teams={state.analysis?.data.analysis.teams ?? null} />
   </> : undefined

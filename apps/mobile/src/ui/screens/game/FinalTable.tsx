@@ -55,7 +55,8 @@ const styles = StyleSheet.create({
   club: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   num: { flex: 0.85, textAlign: 'center' },
   pts: { flex: 1, textAlign: 'center' },
-  tabular: { fontVariant: ['tabular-nums'] },
+  // Fixed line height fits the Analyze table's larger 14 pt target, so both tables have the same row height.
+  tabular: { fontVariant: ['tabular-nums'], lineHeight: 19 },
 })
 /** Shared with AnalysisTable so switching tables causes no layout shift. */
 export { styles as tableStyles }

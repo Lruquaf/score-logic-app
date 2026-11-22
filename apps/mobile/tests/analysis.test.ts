@@ -105,6 +105,32 @@ test('a stale response is ignored when a newer board was requested', async () =>
   } finally { h.controller.dispose() }
 })
 
+test('several changes while one request is in flight never leave analyzing stuck; the latest board follows', async () => {
+  const h = await harness()
+  try {
+    let release!: () => void
+    h.server.gate = new Promise(resolve => { release = resolve })
+    h.controller.setAutoAnalysis(true)
+    h.controller.setScore('m1', 'home', '1'); await tick(600)
+    assert.equal(h.sent.length, 1)
+    for (const value of ['2', '3', '4']) { h.controller.setScore('m1', 'home', value); await tick(700) }
+    assert.equal(h.sent.length, 1, 'one request at a time')
+    release(); await flush()
+    assert.equal(h.controller.getSnapshot().analysis, null, 'the old board result is dropped')
+    await tick(10_000)
+    assert.equal(h.sent.length, 2)
+    assert.equal(h.sent[1].inputs.m1.home, 4)
+    let state = h.controller.getSnapshot()
+    assert.equal(state.analyzing, false)
+    assert.equal(state.analysis?.key, h.key())
+    h.controller.setScore('m1', 'home', '5'); await tick(10_000)
+    assert.equal(h.sent.length, 3)
+    state = h.controller.getSnapshot()
+    assert.equal(state.analyzing, false)
+    assert.equal(state.analysis?.key, h.key())
+  } finally { h.controller.dispose() }
+})
+
 test('offline skips silently and resumes after setOnline(true)', async () => {
   const h = await harness()
   try {
@@ -115,8 +141,8 @@ test('offline skips silently and resumes after setOnline(true)', async () => {
     assert.equal(h.sent.length, 0)
     let state = h.controller.getSnapshot()
     assert.equal(state.failure, null); assert.equal(state.error, null); assert.equal(state.analyzing, false)
-    // The runtime reloads the board when connectivity returns (MobileRuntime.connectivity).
-    h.controller.setOnline(true); await h.controller.load(); await tick(600)
+    // setOnline(true) alone resumes; no reload is needed (the runtime only refreshes while active).
+    h.controller.setOnline(true); await tick(600)
     assert.equal(h.sent.length, 1)
     assert.equal(h.sent[0].inputs.m1.home, 1)
     state = h.controller.getSnapshot()
