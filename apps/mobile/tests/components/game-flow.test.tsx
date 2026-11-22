@@ -211,7 +211,7 @@ test('a correct Check opens Solved', async () => {
   try {
     h.server.correct = true
     await userEvent.press(screen.getByRole('button', { name: 'Check' }))
-    expect(await screen.findByTestId('placeholder-Solved')).toBeOnTheScreen()
+    expect(await screen.findByTestId('solved-screen')).toBeOnTheScreen()
   } finally { await h.close() }
 })
 

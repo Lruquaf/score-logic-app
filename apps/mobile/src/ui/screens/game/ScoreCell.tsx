@@ -12,8 +12,8 @@ const looks: Record<CellState, { bg: string; line: string; ink: string }> = {
   entry: { bg: color.card, line: color.cellLine, ink: color.ink },
   active: { bg: color.activeSoft, line: color.field, ink: color.ink },
   hint: { bg: color.hint, line: color.hintInk, ink: color.hintInk },
-  // Placeholder look; the revealed-answer styling is finalised with the Solved/Reveal work.
-  answer: { bg: color.mint, line: color.mintEdge, ink: color.ink },
+  // Revealed answer (spec 8.5): white, field-coloured digit, small "Answer" label in the corner.
+  answer: { bg: color.card, line: color.cellLine, ink: color.field },
   wrong: { bg: color.dangerSoft, line: color.danger, ink: color.ink },
 }
 
@@ -66,6 +66,7 @@ export const ScoreCell = memo(function ScoreCell({ value, state, selected = stat
           ? <View style={styles.candidates} importantForAccessibility="no-hide-descendants">{candidates.map(n => <Txt key={n} variant="label" color={color.field} maxFontSizeMultiplier={1.3} style={styles.candidate}>{n}</Txt>)}</View>
           : <Txt variant="cell" color={color.faintSoft} maxFontSizeMultiplier={1.3} importantForAccessibility="no">–</Txt>}
       {state === 'hint' && <Txt variant="label" color={color.hintInk} maxFontSizeMultiplier={1.3} style={styles.corner}>Hint</Txt>}
+      {state === 'answer' && <Txt variant="label" color={color.field} maxFontSizeMultiplier={1.3} style={styles.corner}>Answer</Txt>}
       {state === 'wrong' && (
         <View testID="wrong-badge" style={styles.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <Txt variant="label" color={color.card} maxFontSizeMultiplier={1} style={styles.badgeMark}>!</Txt>

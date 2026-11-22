@@ -3,7 +3,7 @@ import { AppState, BackHandler, StyleSheet, View } from 'react-native'
 import * as Linking from 'expo-linking'
 import { useNetworkState } from 'expo-network'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
-import { NavigationContainer, createNavigationContainerRef, useFocusEffect } from '@react-navigation/native'
+import { CommonActions, NavigationContainer, createNavigationContainerRef, useFocusEffect } from '@react-navigation/native'
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack'
 import type { PuzzlePublic } from '@scorelogic/contracts'
 import type { NavigationIntent } from '../../core/player.ts'
@@ -15,6 +15,7 @@ import { color, space } from '../theme/tokens.ts'
 import { HomePlaceholder, Placeholder } from '../screens/Placeholder.tsx'
 import { FullScreenState } from '../screens/states/FullScreenState.tsx'
 import { GameScreen } from '../screens/game/GameScreen.tsx'
+import { SolvedScreen } from '../screens/solved/SolvedScreen.tsx'
 import { OfflineStrip } from '../screens/states/OfflineStrip.tsx'
 import { SessionGate } from '../screens/states/SessionGate.tsx'
 import { routeForIntent } from './intent.ts'
@@ -27,11 +28,11 @@ export type RootParams = {
 const Stack = createNativeStackNavigator<RootParams>()
 
 /** Loads the target through the lifecycle coordinator and shows the board only once it belongs to this route. */
-function Board({ services, target, onSolved, onBack }: { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void }) {
+function Board({ services, target, onSolved, onBack, onNext, onHome }: { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void; onNext: (target: string) => void; onHome: () => void }) {
   useFocusEffect(useCallback(() => services.lifecycle.focus(target), [services.lifecycle, target]))
   const state = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
   const samePuzzle = services.controller.target === target && (target === 'daily' ? state.data?.data.puzzle.mode === 'daily' : state.data?.data.puzzle.id === target)
-  if (samePuzzle && state.draft) return <GameScreen services={services} target={target} onSolved={onSolved} onBack={onBack} />
+  if (samePuzzle && state.draft) return <GameScreen services={services} target={target} onSolved={onSolved} onBack={onBack} onNext={onNext} onHome={onHome} />
   // Real loading skeletons replace this surface later (Task 13).
   const failed = Boolean(state.error) && !state.loading && services.controller.target === target
   return failed
@@ -78,6 +79,11 @@ export function AppRoot({ services }: { services: Services }) {
     const route = routeForIntent(intent)
     navigation.reset({ index: route.name === 'Home' ? 0 : 1, routes: route.name === 'Home' ? [{ name: 'Home' }] : [{ name: 'Home' }, route] })
   }
+  /** Opens the next level in place of the last `drop` routes (the finished Game, and Solved when it is on top), so Back never walks through finished boards. */
+  const openNext = (drop: number) => (target: string) => {
+    navigation.dispatch(state => CommonActions.reset({ index: state.routes.length - drop, routes: [...state.routes.slice(0, -drop).map(({ name, params }) => ({ name, params })), { name: 'Game', params: { target } }] }))
+  }
+  const goHome = () => { navigation.reset({ index: 0, routes: [{ name: 'Home' }] }) }
   function resumeIntent() {
     const intent = services.runtime.consumeResume()
     const target = incomingLinks.take(services.runtime.getSnapshot().phase === 'ready' && !services.runtime.getSnapshot().transition)
@@ -106,8 +112,8 @@ export function AppRoot({ services }: { services: Services }) {
           <Stack.Navigator screenOptions={{ headerShown: false, animation: reducedMotion ? 'fade' : 'default', gestureEnabled: !state.transition, contentStyle: { backgroundColor: color.paper } }}>
             <Stack.Screen name="Home">{() => <HomePlaceholder onStats={() => navigation.navigate('Stats')} onAccount={() => navigation.navigate('Account')} onGame={openGame} />}</Stack.Screen>
             <Stack.Screen name="Pack">{() => <Placeholder title="Pack" />}</Stack.Screen>
-            <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} />}</Stack.Screen>
-            <Stack.Screen name="Solved">{() => <Placeholder title="Solved" />}</Stack.Screen>
+            <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onNext={openNext(1)} onHome={goHome} />}</Stack.Screen>
+            <Stack.Screen name="Solved">{({ route }: NativeStackScreenProps<RootParams, 'Solved'>) => <SolvedScreen services={services} puzzleId={route.params.puzzleId} onNext={openNext(2)} onHome={goHome} />}</Stack.Screen>
             <Stack.Screen name="Stats">{() => <Placeholder title="Stats" />}</Stack.Screen>
             <Stack.Screen name="Account">{() => <Placeholder title="Account" />}</Stack.Screen>
             <Stack.Screen name="Login">{() => <Placeholder title="Login" />}</Stack.Screen>

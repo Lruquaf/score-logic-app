@@ -12,8 +12,10 @@ import type { Services } from '../../services.ts'
 import { color, motion, radius, space } from '../../theme/tokens.ts'
 import { ConflictSheet } from '../states/ConflictSheet.tsx'
 import { checkToast } from './checkCopy.ts'
+import { WithNextLevel } from '../solved/NextLevel.tsx'
 import { Dock } from './Dock.tsx'
 import { FixtureRow } from './FixtureRow.tsx'
+import { RevealedPanel } from './RevealedPanel.tsx'
 import { ScoreboardBlock } from './ScoreboardBlock.tsx'
 import { HintSheet } from './sheets/HintSheet.tsx'
 import { MoreSheet } from './sheets/MoreSheet.tsx'
@@ -21,7 +23,7 @@ import { NewAttemptConfirm, RevealConfirm } from './sheets/RevealConfirm.tsx'
 import { useBoardSelection } from './useBoardSelection.ts'
 import { usePendingSheet } from './usePendingSheet.ts'
 
-type Props = { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void; onOpenPack?: () => void }
+type Props = { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void; onNext: (target: string) => void; onHome: () => void; onOpenPack?: () => void }
 
 /** The opening stagger plays once per puzzle per app session (spec §9). */
 const openedPuzzles = new Set<string>()
@@ -51,7 +53,7 @@ export function GameScreen(props: Props) {
   return <GameBoard key={`${draft.owner}:${puzzle.id}`} {...props} puzzle={puzzle} draft={draft} />
 }
 
-function GameBoard({ services, onSolved, onBack, puzzle, draft }: Props & { puzzle: Puzzle; draft: Draft }) {
+function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }: Props & { puzzle: Puzzle; draft: Draft }) {
   const { controller, lifecycle } = services
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const toast = useToast()
@@ -144,7 +146,11 @@ function GameBoard({ services, onSolved, onBack, puzzle, draft }: Props & { puzz
       </View>
     </View>
   )
-  const dock = <Dock inputEnabled={active !== null && !editBlocked} officialBlock={playReason} checking={state.busy === 'submit'} onDigit={write} onClear={clear}
+  // A confirmed Reveal ends the attempt without a solve: the board stays, read-only, under a panel instead of the dock.
+  const revealed = finished && (progress?.currentAttempt ? progress.currentAttempt.status === 'REVEALED' : Boolean(progress?.answerRevealed))
+  const dock = revealed
+    ? <WithNextLevel services={services} puzzle={puzzle}>{next => <RevealedPanel onNext={next ? () => onNext(next) : undefined} onHome={onHome} />}</WithNextLevel>
+    : <Dock inputEnabled={active !== null && !editBlocked} officialBlock={playReason} checking={state.busy === 'submit'} onDigit={write} onClear={clear}
     onHint={() => open('hint')} onCheck={check} hintRef={hintRef} />
   const given = puzzle.initialRevealedMatches.length * 2
   // A lost reply outside any sheet (Check) is retried from here; sheets carry their own retry.
