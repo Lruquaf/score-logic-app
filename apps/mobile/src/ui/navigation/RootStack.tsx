@@ -12,7 +12,10 @@ import type { Services } from '../services.ts'
 import { ToastProvider, Txt } from '../kit/index.ts'
 import { useReducedMotion } from '../motion/useReducedMotion.ts'
 import { color, space } from '../theme/tokens.ts'
-import { HomePlaceholder, Placeholder } from '../screens/Placeholder.tsx'
+import { Placeholder } from '../screens/Placeholder.tsx'
+import { HomeScreen } from '../screens/home/HomeScreen.tsx'
+import { PackScreen } from '../screens/pack/PackScreen.tsx'
+import { TopInsetConsumed } from '../topInset.tsx'
 import { FullScreenState } from '../screens/states/FullScreenState.tsx'
 import { GameScreen } from '../screens/game/GameScreen.tsx'
 import { SolvedScreen } from '../screens/solved/SolvedScreen.tsx'
@@ -38,6 +41,20 @@ function Board({ services, target, onSolved, onBack, onNext, onHome }: { service
   return failed
     ? <FullScreenState icon="offline" title="Could not open this puzzle" body={state.error} actions={[{ title: 'Try again', variant: 'primary', onPress: () => { void services.controller.load(target) } }, { title: 'Back', variant: 'light', onPress: onBack }]} />
     : <FullScreenState icon="timer" title="Opening your puzzle" pendingLabel="Loading your puzzle" actions={[]} />
+}
+
+/** Solved normally opens right after Check, with the board in the controller. From Home (a solved daily) it loads the puzzle first. */
+function SolvedRoute({ services, puzzleId, onNext, onHome }: { services: Services; puzzleId: string; onNext: (target: string) => void; onHome: () => void }) {
+  const state = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
+  const present = state.data?.data.puzzle.id === puzzleId
+  const requested = useRef(false)
+  useEffect(() => {
+    if (present || requested.current) return
+    requested.current = true
+    void services.controller.load(puzzleId)
+  }, [services, puzzleId, present])
+  if (!present && (state.loading || !requested.current)) return <FullScreenState icon="timer" title="Opening your result" pendingLabel="Loading your result" actions={[]} />
+  return <SolvedScreen services={services} puzzleId={puzzleId} onNext={onNext} onHome={onHome} />
 }
 
 export function AppRoot({ services }: { services: Services }) {
@@ -74,7 +91,6 @@ export function AppRoot({ services }: { services: Services }) {
     return () => { active = false; listener.remove() }
   }, [incomingLinks, dispatchLink])
   useEffect(() => { dispatchLink() }, [state.phase, state.transition, state.ownerEpoch, dispatchLink])
-  const openGame = useCallback((target: string) => { navigation.navigate('Game', { target }) }, [navigation])
   function resetTo(intent: NavigationIntent) {
     const route = routeForIntent(intent)
     navigation.reset({ index: route.name === 'Home' ? 0 : 1, routes: route.name === 'Home' ? [{ name: 'Home' }] : [{ name: 'Home' }, route] })
@@ -106,14 +122,15 @@ export function AppRoot({ services }: { services: Services }) {
   return (
     <Providers>
       {!state.online && <OfflineStrip kind="offline" />}
-      {state.issue === 'maintenance' && <OfflineStrip kind="maintenance" />}
+      {state.issue === 'maintenance' && <OfflineStrip kind="maintenance" inset={state.online} />}
+      <TopInsetConsumed.Provider value={!state.online || state.issue === 'maintenance'}>
       <View style={styles.flex} pointerEvents={state.transition ? 'none' : 'auto'}>
-        <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={resumeIntent} onStateChange={rememberRoute}>
+        <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={() => { resumeIntent(); const pack = services.config.design?.pack; if (pack) navigation.navigate('Pack', { pack }) }} onStateChange={rememberRoute}>
           <Stack.Navigator screenOptions={{ headerShown: false, animation: reducedMotion ? 'fade' : 'default', gestureEnabled: !state.transition, contentStyle: { backgroundColor: color.paper } }}>
-            <Stack.Screen name="Home">{() => <HomePlaceholder onStats={() => navigation.navigate('Stats')} onAccount={() => navigation.navigate('Account')} onGame={openGame} />}</Stack.Screen>
-            <Stack.Screen name="Pack">{() => <Placeholder title="Pack" />}</Stack.Screen>
+            <Stack.Screen name="Home">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Home'>) => <HomeScreen services={services} onStats={() => stack.navigate('Stats')} onAccount={() => stack.navigate('Account')} onGame={target => stack.navigate('Game', { target })} onPack={pack => stack.navigate('Pack', { pack })} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} />}</Stack.Screen>
+            <Stack.Screen name="Pack">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Pack'>) => <PackScreen services={services} pack={route.params.pack} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onGame={target => stack.navigate('Game', { target })} />}</Stack.Screen>
             <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onNext={openNext(1)} onHome={goHome} />}</Stack.Screen>
-            <Stack.Screen name="Solved">{({ route }: NativeStackScreenProps<RootParams, 'Solved'>) => <SolvedScreen services={services} puzzleId={route.params.puzzleId} onNext={openNext(2)} onHome={goHome} />}</Stack.Screen>
+            <Stack.Screen name="Solved">{({ route }: NativeStackScreenProps<RootParams, 'Solved'>) => <SolvedRoute services={services} puzzleId={route.params.puzzleId} onNext={openNext(2)} onHome={goHome} />}</Stack.Screen>
             <Stack.Screen name="Stats">{() => <Placeholder title="Stats" />}</Stack.Screen>
             <Stack.Screen name="Account">{() => <Placeholder title="Account" />}</Stack.Screen>
             <Stack.Screen name="Login">{() => <Placeholder title="Login" />}</Stack.Screen>
@@ -125,6 +142,7 @@ export function AppRoot({ services }: { services: Services }) {
           </Stack.Navigator>
         </NavigationContainer>
       </View>
+      </TopInsetConsumed.Provider>
       {state.transition && <View accessibilityRole="alert" style={styles.transition}><Txt variant="body" weight={600} color={color.card}>Confirming your account action…</Txt></View>}
     </Providers>
   )

@@ -1,5 +1,76 @@
-import type { BoardAnalysis, Draft, Feedback, Puzzle, Scores, Side, Snapshot } from './types.ts'
-import { source } from './puzzle.ts'
+import type { campaignCatalogItemSchema, userProgressItemSchema } from '@scorelogic/contracts'
+import type { BoardAnalysis, Draft, Feedback, Puzzle, PuzzleData, Scores, Side, Snapshot } from './types.ts'
+import { source, terminal } from './puzzle.ts'
+
+export type CatalogItem = ReturnType<typeof campaignCatalogItemSchema.parse>
+export type SavedProgress = ReturnType<typeof userProgressItemSchema.parse>
+
+const monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+/** "2026-11-21" becomes "21 NOV" (Home Daily card). */
+export function dayLabel(date: string | null) {
+  if (!date) return ''
+  const [, month, day] = date.split('-').map(Number)
+  return `${day} ${monthNames[month - 1]}`
+}
+
+/** Where today's daily stands, for the Home card. A revealed answer is a result but never a solve. */
+export function dailyOutcome(progress: PuzzleData['progress']): 'solved' | 'revealed' | 'open' {
+  if (!terminal(progress)) return 'open'
+  return progress?.currentAttempt?.status === 'SOLVED' || (!progress?.currentAttempt && !progress?.answerRevealed) ? 'solved' : 'revealed'
+}
+
+export type ContinueTarget = { target: string; title: string; elapsedSec: number; filled: number; total: number; cells: (number | null)[] }
+/**
+ * The open board to resume: the most recently updated unfinished draft with at least one score the player typed.
+ * `cached` holds the last known puzzle and progress per puzzle id (givens and terminal state are not stored on a draft).
+ */
+export function continueTarget(drafts: Draft[], catalog: CatalogItem[], daily: PuzzleData | null, cached: ReadonlyMap<string, PuzzleData> = new Map()): ContinueTarget | null {
+  const ordered = [...drafts].sort((a, b) => b.snapshot.updatedAt.localeCompare(a.snapshot.updatedAt))
+  for (const draft of ordered) {
+    const known = cached.get(draft.puzzleId) ?? (daily?.puzzle.id === draft.puzzleId ? daily : null)
+    if (draft.snapshot.answerRevealed || (known && terminal(known.progress))) continue
+    const isDaily = daily?.puzzle.id === draft.puzzleId
+    const item = catalog.find(entry => entry.id === draft.puzzleId)
+    if (!isDaily && !item) continue
+    const { snapshot } = draft
+    const given = new Set(known?.puzzle.initialRevealedMatches.map(match => match.id))
+    const typed = Object.entries(snapshot.inputs).filter(([id]) => !given.has(id) && !snapshot.revealedMatchIds.includes(id))
+    const cells = typed.flatMap(([id, score]) => (['home', 'away'] as const).filter(side => !snapshot.revealedCells.some(cell => cell.matchId === id && cell.side === side)).map(side => score[side] ?? null))
+    if (!cells.some(value => value !== null)) continue
+    const matches = Object.values(snapshot.inputs)
+    const cap = (value: string) => `${value.charAt(0)}${value.slice(1).toLowerCase()}`
+    return {
+      target: isDaily ? 'daily' : item!.id,
+      title: isDaily ? 'Daily puzzle' : `${cap(item!.campaignPack)} · Level ${item!.campaignLevel}`,
+      elapsedSec: snapshot.elapsedTimeSec ?? 0,
+      filled: matches.filter(score => score.home !== null && score.away !== null).length,
+      total: matches.length,
+      cells: cells.slice(0, 4),
+    }
+  }
+  return null
+}
+
+export type LevelState = 'solved' | 'next' | 'open' | 'locked'
+const solvedIds = (progress: SavedProgress[]) => new Set(progress.filter(entry => entry.status === 'COMPLETED').map(entry => entry.puzzleId))
+/** Pack summary strip: solved count, fastest honest solve (reveals excluded), what is left, and the level Play opens. */
+export function packSummary(pack: string, catalog: CatalogItem[], progress: SavedProgress[]) {
+  const levels = catalog.filter(item => item.campaignPack === pack).sort((a, b) => a.campaignLevel - b.campaignLevel)
+  const solved = solvedIds(progress)
+  const ids = new Set(levels.map(item => item.id))
+  const times = progress.filter(entry => ids.has(entry.puzzleId) && entry.status === 'COMPLETED' && !entry.answerRevealed && entry.timeTakenSec !== null).map(entry => entry.timeTakenSec!)
+  const count = levels.filter(item => solved.has(item.id)).length
+  return {
+    solved: count, total: 30 as const, best: times.length ? Math.min(...times) : null, left: 30 - count,
+    next: levels.find(item => item.isUnlocked && !solved.has(item.id)) ?? null,
+  }
+}
+/** `nextId` is the pack's next level (from packSummary); it is the one level drawn with a ring. */
+export function levelState(item: CatalogItem, progress: SavedProgress[], nextId: string | null = null): LevelState {
+  if (solvedIds(progress).has(item.id)) return 'solved'
+  if (!item.isUnlocked) return 'locked'
+  return item.id === nextId ? 'next' : 'open'
+}
 export interface CheckedBoard { owner: string; puzzleId: string; attemptId: string | null; key: string; feedback: Feedback }
 export function boardKey(puzzle: Puzzle, inputs: Scores) { return JSON.stringify(puzzle.matches.map(match => [match.id, inputs[match.id]?.home ?? null, inputs[match.id]?.away ?? null])) }
 export function checkedFeedback(puzzle: Puzzle, draft: Draft, checked: CheckedBoard | null) {

@@ -10,7 +10,7 @@ import type { Services } from '../ui/services'
 
 export const studioStates = ['ready', 'loading', 'offline', 'section-error', 'update-required', 'conflict', 'session-gate'] as const
 export type StudioState = typeof studioStates[number]
-export const studioScreens = ['Home', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'Help'] as const
+export const studioScreens = ['Home', 'Home+Continue', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'Help'] as const
 export type StudioScreen = typeof studioScreens[number]
 /** Studio screens that open the real game route (daily) through the shell. */
 export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
@@ -167,6 +167,13 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     board(examplePuzzle().id).progress.revision++
     await controller.load('daily')
   }
-  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : undefined
+  // Home+Continue: a half-played Beginner level 9 as the player left it, so Home shows Continue beside Daily.
+  if (screen === 'Home+Continue') {
+    const item = catalog[8], current = board(item.id), snapshot = copy(current.progress.currentState!)
+    snapshot.inputs.m1 = { home: 2, away: 1 }; snapshot.elapsedTimeSec = 252; snapshot.updatedAt = new Date().toISOString()
+    await ports.store.savePuzzle(user.user.id, item.id, wrap({ puzzle: current.puzzle, progress: current.progress as Progress }))
+    await ports.store.saveDraft({ owner: user.user.id, puzzleId: item.id, attemptId: current.progress.currentAttempt!.id, revision: current.progress.revision, snapshot, dirty: false })
+  }
+  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : screen === 'Pack' ? { pack: 'BEGINNER' as const } : undefined
   return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design } }
 }

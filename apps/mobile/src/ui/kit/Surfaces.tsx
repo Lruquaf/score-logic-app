@@ -8,12 +8,16 @@ export function Card({ children, style }: { children: React.ReactNode; style?: S
   return <View style={[styles.card, style]}>{children}</View>
 }
 
+/** Vertical gradient surface; the solid second colour shows wherever backgroundImage is not rendered. */
+export function gradientBg(tone: 'board' | 'continue'): ViewStyle {
+  const colors = gradient[tone]
+  return { backgroundColor: colors[1], experimental_backgroundImage: `linear-gradient(${colors[0]}, ${colors[1]})` } as ViewStyle
+}
+
 /** Dark (board) or green (continue) scoreboard strip with label/value pairs. */
 export function ScoreboardStrip({ items, tone }: { items: { label: string; value: string }[]; tone: 'board' | 'continue' }) {
-  const colors = gradient[tone]
-  const bg = { backgroundColor: colors[1], experimental_backgroundImage: `linear-gradient(${colors[0]}, ${colors[1]})` } as ViewStyle
   return (
-    <View style={[styles.strip, bg]}>
+    <View style={[styles.strip, gradientBg(tone)]}>
       {items.map(item => (
         <View key={item.label} style={styles.stat} accessible accessibilityLabel={`${item.label} ${item.value}`}>
           <Txt variant="label" color={color.boardLabel} importantForAccessibility="no">{item.label}</Txt>

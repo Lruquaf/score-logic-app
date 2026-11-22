@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton, SheetScope, Txt, haptic, useToast } from '../../kit/index.ts'
 import { useReducedMotionPreference } from '../../motion/useReducedMotion.ts'
 import { analyzeModeFor } from '@scorelogic/contracts'
@@ -25,6 +24,7 @@ import { MoreSheet } from './sheets/MoreSheet.tsx'
 import { NewAttemptConfirm, RevealConfirm } from './sheets/RevealConfirm.tsx'
 import { useBoardSelection } from './useBoardSelection.ts'
 import { usePendingSheet } from './usePendingSheet.ts'
+import { useTopInset } from '../../topInset.tsx'
 
 type Props = { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void; onNext: (target: string) => void; onHome: () => void; onOpenPack?: () => void }
 
@@ -61,7 +61,7 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const toast = useToast()
   const { width, height, fontScale } = useWindowDimensions()
-  const insets = useSafeAreaInsets()
+  const topInset = useTopInset()
   const { reduced, resolved } = useReducedMotionPreference()
   const progress = state.data?.data.progress ?? null
   const finished = terminal(progress)
@@ -197,7 +197,7 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
     <SheetScope overlay={overlay}>
       <Animated.View testID="game-screen" style={[styles.screen, fadeStyle]} onTouchStart={entrance ? () => setEntrance(false) : undefined}>
         <View style={[styles.column, twoPanels && styles.wide]}>
-          <View style={[styles.header, { paddingTop: insets.top + space(2) }]}>
+          <View style={[styles.header, { paddingTop: topInset + space(2) }]}>
             <IconButton icon="back" label="Back" onPress={onBack} />
             <View style={styles.title}>
               <Txt variant="title" accessibilityRole="header" numberOfLines={2}>{gameTitle(puzzle)}</Txt>

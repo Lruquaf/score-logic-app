@@ -47,7 +47,7 @@ async function game(id = 'ckscorepuzzledaily000000001') {
   await runtime.start()
   const services: Services = { controller, runtime, client, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev' } }
   const view = await render(<SafeAreaProvider><AppRoot services={services} /></SafeAreaProvider>)
-  await userEvent.press(screen.getByRole('button', { name: "Today's puzzle" }))
+  await userEvent.press(screen.getByRole('button', { name: 'Play' }))
   await screen.findByTestId('game-screen')
   return { services, view, commands, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
 }
@@ -187,7 +187,7 @@ test('first open plays the entrance once; reopening the same puzzle does not', a
     expect(mockEntrance.mock.calls.every(call => call[2] === false)).toBe(true)
     await userEvent.press(screen.getByRole('button', { name: 'Back' }))
     mockEntrance.mockClear()
-    await userEvent.press(screen.getByRole('button', { name: "Today's puzzle" }))
+    await userEvent.press(screen.getByRole('button', { name: 'Play' }))
     await screen.findByTestId('game-screen')
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
     expect(mockEntrance).toHaveBeenCalled()

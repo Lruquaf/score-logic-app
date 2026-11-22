@@ -10,10 +10,10 @@ const copy = {
 } as const
 
 /** Thin dark strip above the stack (spec 8.9). */
-export function OfflineStrip({ kind }: { kind: 'offline' | 'maintenance' }) {
+export function OfflineStrip({ kind, inset = true }: { kind: 'offline' | 'maintenance'; /** Only the topmost strip clears the status bar. */ inset?: boolean }) {
   const insets = useSafeAreaInsets()
   return (
-    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.strip, { paddingTop: insets.top + space(2) }]}>
+    <View testID="status-strip" accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.strip, { paddingTop: (inset ? insets.top : 0) + space(2) }]}>
       <Txt variant="body" weight={600} color={color.card} style={styles.text}>{copy[kind]}</Txt>
     </View>
   )

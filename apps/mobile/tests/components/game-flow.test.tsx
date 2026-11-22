@@ -73,7 +73,7 @@ async function game() {
   await runtime.start()
   const services: Services = { controller, runtime, client, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev' } }
   const view = await render(<SafeAreaProvider><AppRoot services={services} /></SafeAreaProvider>)
-  await userEvent.press(screen.getByRole('button', { name: "Today's puzzle" }))
+  await userEvent.press(screen.getByRole('button', { name: 'Play' }))
   await screen.findByTestId('game-screen')
   await waitFor(() => expect(controller.getSnapshot().loading).toBe(false))
   const count = (type: string) => server.commands.filter(item => item === type).length

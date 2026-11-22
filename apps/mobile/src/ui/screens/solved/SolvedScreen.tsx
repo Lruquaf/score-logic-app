@@ -13,6 +13,7 @@ import { AttemptSummary, isNewBest, isPerfect } from './AttemptSummary.tsx'
 import { Confetti } from './Confetti.tsx'
 import { WithNextLevel } from './NextLevel.tsx'
 import { TickRing } from './TickRing.tsx'
+import { useTopInset } from '../../topInset.tsx'
 
 type Props = { services: Services; puzzleId: string; onNext: (target: string) => void; onHome: () => void }
 
@@ -28,7 +29,7 @@ export function SolvedScreen(props: Props) {
 }
 
 function Result({ services, onNext, onHome, puzzle, progress, draft }: Props & { puzzle: Puzzle; progress: Progress; draft: Draft }) {
-  const insets = useSafeAreaInsets()
+  const insets = useSafeAreaInsets(), topInset = useTopInset()
   const attempt = progress.currentAttempt!
   // One success haptic when the screen first shows, alongside the tick (spec 9).
   useEffect(() => { haptic('success') }, [])
@@ -62,7 +63,7 @@ function Result({ services, onNext, onHome, puzzle, progress, draft }: Props & {
 
   const bg = { backgroundColor: gradient.board[1], experimental_backgroundImage: `linear-gradient(${gradient.board[0]}, ${gradient.board[1]})` } as object
   return (
-    <ScrollView testID="solved-screen" style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: insets.top + space(4), paddingBottom: Math.max(insets.bottom, space(4)) }]}>
+    <ScrollView testID="solved-screen" style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: topInset + space(4), paddingBottom: Math.max(insets.bottom, space(4)) }]}>
       <View style={styles.column}>
         <View style={[styles.win, bg]}>
           <Confetti />

@@ -34,7 +34,7 @@ async function game(notes?: Record<string, { home: string; away: string; match: 
   await runtime.start()
   const services: Services = { controller, runtime, client, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev' } }
   const view = await render(<SafeAreaProvider><AppRoot services={services} /></SafeAreaProvider>)
-  await userEvent.press(screen.getByRole('button', { name: "Today's puzzle" }))
+  await userEvent.press(screen.getByRole('button', { name: 'Play' }))
   await screen.findByTestId('game-screen')
   return { services, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
 }
