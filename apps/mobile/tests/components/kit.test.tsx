@@ -1,7 +1,7 @@
 import type {} from 'react-native-reanimated/lib/typescript/jestUtils/index.native'
 import React, { createRef } from 'react'
 import { AccessibilityInfo, Platform, StyleSheet, Text, View } from 'react-native'
-import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent, within } from '@testing-library/react-native'
 import { Button, Icon, iconNames, Press3D, PressRow, Sheet, SheetScope, ToastProvider, useToast } from '../../src/ui/kit'
 
 test('Press3D disabled ignores presses and exposes disabled state', async () => {
@@ -144,7 +144,7 @@ test('a Sheet open at mount ends opaque and in place once the reduced-motion pre
     const view = await render(<Sheet visible title="Conflict" onClose={() => undefined}><Text>Body</Text></Sheet>)
     await act(async () => { jest.advanceTimersByTime(1000) })
     // Both keys stay in the style in both modes, so a value set while the preference was unknown cannot stick (web keeps stale keys).
-    expect(screen.getByRole('header', { name: 'Conflict' }).parent!).toHaveAnimatedStyle({ opacity: 1, transform: [{ translateY: 0 }] })
+    expect(screen.getByTestId('sheet-surface')).toHaveAnimatedStyle({ opacity: 1, transform: [{ translateY: 0 }] })
     await view.unmount()
   } finally { jest.useRealTimers() }
 })
@@ -264,53 +264,14 @@ test('Sheet content scrolls and keeps the bottom inset clear', async () => {
   await render(<Sheet visible title="Hint" onClose={() => undefined} testID="sheet"><Text>Body</Text></Sheet>)
   const scroll = screen.getByTestId('sheet-scroll')
   expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(24)
+  expect(scroll.props.scrollEnabled).not.toBe(false)
+  expect(StyleSheet.flatten(scroll.props.style).flexShrink).toBe(1)
 })
 
-test('the Press3D focus ring follows the radius of its own surface', async () => {
-  await render(<>
-    <Press3D variant="mint" onPress={() => undefined} accessibilityLabel="Key" style={{ borderRadius: 12 }}><Text>1</Text></Press3D>
-    <Press3D variant="light" onPress={() => undefined} accessibilityLabel="Plain"><Text>2</Text></Press3D>
-  </>)
-  await fireEvent(screen.getByRole('button', { name: 'Key' }), 'focus')
-  await fireEvent(screen.getByRole('button', { name: 'Plain' }), 'focus')
-  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Key' }).props.style).borderRadius).toBe(12)
-  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Plain' }).props.style).borderRadius).toBe(16)
-})
-
-test('a Press3D that becomes disabled drops its focus ring and does not bring it back when re-enabled', async () => {
-  const view = await render(<Press3D variant="light" onPress={() => undefined} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
-  await fireEvent(screen.getByRole('button', { name: 'Go' }), 'focus')
-  expect(screen.getByRole('button', { name: 'Go' })).toHaveStyle({ outlineWidth: 3 })
-  await view.rerender(<Press3D variant="light" disabled onPress={() => undefined} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
-  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Go' }).props.style).outlineWidth).toBeUndefined()
-  await view.rerender(<Press3D variant="light" onPress={() => undefined} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
-  expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Go' }).props.style).outlineWidth).toBeUndefined()
-})
-
-test('on web the focus ring shows for keyboard focus only, not after a pointer click', async () => {
-  const os = jest.replaceProperty(Platform, 'OS', 'web')
-  try {
-    await render(<Press3D variant="light" onPress={() => undefined} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
-    await fireEvent(screen.getByRole('button', { name: 'Go' }), 'focus', { target: { matches: () => false } })
-    expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Go' }).props.style).outlineWidth).toBeUndefined()
-    await fireEvent(screen.getByRole('button', { name: 'Go' }), 'blur')
-    await fireEvent(screen.getByRole('button', { name: 'Go' }), 'focus', { target: { matches: () => true } })
-    expect(screen.getByRole('button', { name: 'Go' })).toHaveStyle({ outlineWidth: 3 })
-  } finally { os.restore() }
-})
-
-test('PressRow is a labelled button with a focus ring', async () => {
-  const press = jest.fn()
-  await render(<PressRow label="Privacy" onPress={press}><Text>Privacy</Text></PressRow>)
-  const row = screen.getByRole('button', { name: 'Privacy' })
-  await fireEvent(row, 'focus')
-  expect(screen.getByRole('button', { name: 'Privacy' })).toHaveStyle({ outlineWidth: 3 })
-  await userEvent.press(row)
-  expect(press).toHaveBeenCalledTimes(1)
-})
-
-test('Sheet content scrolls and keeps the bottom inset clear', async () => {
+test('only the sheet handle and title take the drag gesture; scrolling content is outside it', async () => {
   await render(<Sheet visible title="Hint" onClose={() => undefined} testID="sheet"><Text>Body</Text></Sheet>)
-  const scroll = screen.getByTestId('sheet-scroll')
-  expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(24)
+  const grab = within(screen.getByTestId('sheet-grab'))
+  expect(grab.getByRole('header', { name: 'Hint' })).toBeOnTheScreen()
+  expect(grab.queryByTestId('sheet-scroll')).toBeNull()
+  expect(grab.queryByText('Body')).toBeNull()
 })

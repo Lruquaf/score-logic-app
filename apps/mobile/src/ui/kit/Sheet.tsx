@@ -143,15 +143,18 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
       <Animated.View style={[styles.backdrop, backdropStyle]}>
         <Pressable style={styles.fill} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} />
       </Animated.View>
-      <GestureDetector gesture={pan}>
-        <Animated.View style={[styles.sheet, sheetStyle]} onLayout={e => { sheetHeight.set(e.nativeEvent.layout.height) }}>
-          <View style={styles.handle} />
-          <Txt ref={headingRef} variant="title" accessibilityRole="header" style={styles.title}>{title}</Txt>
+      <Animated.View testID="sheet-surface" style={[styles.sheet, sheetStyle]} onLayout={e => { sheetHeight.set(e.nativeEvent.layout.height) }}>
+        {/* Only the handle and title drag the sheet; the content below scrolls without competing with the pan. */}
+        <GestureDetector gesture={pan}>
+          <View testID="sheet-grab">
+            <View style={styles.handle} />
+            <Txt ref={headingRef} variant="title" accessibilityRole="header" style={styles.title}>{title}</Txt>
+          </View>
+        </GestureDetector>
           <ScrollView testID={testID ? `${testID}-scroll` : 'sheet-scroll'} style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, space(6)) }]} showsVerticalScrollIndicator={false} bounces={false} keyboardShouldPersistTaps="handled">
             {children}
           </ScrollView>
-        </Animated.View>
-      </GestureDetector>
+      </Animated.View>
     </GestureHandlerRootView>
   )
 }

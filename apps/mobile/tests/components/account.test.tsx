@@ -176,18 +176,3 @@ test('account info rows show a focus ring', async () => {
     expect(screen.getByRole('button', { name: 'Privacy' })).toHaveStyle({ outlineWidth: 3 })
   } finally { await h.close() }
 })
-
-test('the delete screen asks for a password unless the player is known to be a guest', async () => {
-  const snapshot = { identity: null }, runtime = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
-  await render(<DeleteScreen services={{ runtime } as unknown as Services} onBack={jest.fn()} />)
-  expect(screen.getByLabelText('Current password for deletion')).toBeVisible()
-})
-
-test('account info rows show a focus ring', async () => {
-  const h = await openApp()
-  try {
-    await openAccount()
-    await fireEvent(screen.getByRole('button', { name: 'Privacy' }), 'focus')
-    expect(screen.getByRole('button', { name: 'Privacy' })).toHaveStyle({ outlineWidth: 3 })
-  } finally { await h.close() }
-})
