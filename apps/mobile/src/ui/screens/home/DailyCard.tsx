@@ -5,6 +5,7 @@ import { duration } from '../../../core/player.ts'
 import { dailyOutcome, dayLabel } from '../../../core/game-view.ts'
 import type { PuzzleData } from '../../../core/types.ts'
 import { color, radius, space } from '../../theme/tokens.ts'
+import { focusRingStyle, useFocusRing } from '../../kit/focusRing.ts'
 import { MiniCells } from './MiniCells.tsx'
 
 type Props = {
@@ -19,6 +20,7 @@ const cap = (value: string) => `${value.charAt(0)}${value.slice(1).toLowerCase()
 
 /** Today's daily on the dark scoreboard surface. Preview only: nothing starts until Play. */
 export function DailyCard({ daily, wide, onPlay, onOpenSolved }: Props) {
+  const ring = useFocusRing()
   const puzzle = daily?.puzzle
   const outcome = daily ? dailyOutcome(daily.progress) : 'open'
   const time = daily?.progress?.currentAttempt?.elapsedTimeSec ?? daily?.progress?.timeTakenSec ?? null
@@ -59,7 +61,7 @@ export function DailyCard({ daily, wide, onPlay, onOpenSolved }: Props) {
   const surface = [styles.card, wide ? styles.wide : styles.compact, gradientBg('board')]
   if (outcome === 'solved') {
     return (
-      <Pressable testID="daily-card" accessibilityRole="button" accessibilityLabel={`Daily puzzle solved in ${duration(official)}. View result`} onPress={onOpenSolved} style={[surface, styles.hit]}>{body}</Pressable>
+      <Pressable testID="daily-card" accessibilityRole="button" accessibilityLabel={`Daily puzzle solved in ${duration(official)}. View result`} onPress={onOpenSolved} onFocus={ring.onFocus} onBlur={ring.onBlur} style={[surface, styles.hit, ring.visible && focusRingStyle(radius.card + 2)]}>{body}</Pressable>
     )
   }
   return <View testID="daily-card" style={surface}>{body}</View>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { continueTarget, dayLabel, levelState, matchMarked, nextEditableCell, packSummary, teamMarked } from '../src/core/game-view.ts'
+import { continueTarget, dailyOutcome, dayLabel, levelState, matchMarked, nextEditableCell, packSummary, teamMarked } from '../src/core/game-view.ts'
 import type { Draft, Feedback } from '../src/core/types.ts'
 import { emptySnapshot } from '../src/core/puzzle.ts'
 import { progress, puzzle } from './helpers.ts'
@@ -131,4 +131,19 @@ test('levelState tells solved, next, open and locked apart', () => {
 test('dayLabel formats a business date as day and short month', () => {
   assert.equal(dayLabel('2026-11-21'), '21 NOV')
   assert.equal(dayLabel(null), '')
+})
+
+test('dailyOutcome is solved only with the solved attempt the Solved screen renders', () => {
+  assert.equal(dailyOutcome(progress(puzzle())), 'open')
+  assert.equal(dailyOutcome(null), 'open')
+  const solved = progress(puzzle())
+  solved.currentAttempt!.status = 'SOLVED'
+  assert.equal(dailyOutcome(solved), 'solved')
+  const revealed = progress(puzzle())
+  revealed.currentAttempt!.status = 'REVEALED'
+  assert.equal(dailyOutcome(revealed), 'revealed')
+  // Completed on the server without attempt data: no dead-end "solved" card, Play loads the result instead.
+  const bare = { ...progress(puzzle()), status: 'COMPLETED' as const, currentAttempt: null }
+  assert.equal(dailyOutcome(bare), 'open')
+  assert.equal(dailyOutcome({ ...bare, answerRevealed: true }), 'revealed')
 })

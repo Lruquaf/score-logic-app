@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { Icon, Press3D, Txt } from '../../kit/index.ts'
 import type { CatalogItem, LevelState } from '../../../core/game-view.ts'
 import { color, radius, space } from '../../theme/tokens.ts'
+import { focusRingStyle, useFocusRing } from '../../kit/focusRing.ts'
 
 const COLUMNS = 5
 
@@ -24,11 +25,12 @@ export function LevelGrid({ levels, states, onOpen, onLocked }: {
 }
 
 function Tile({ item, state, onOpen, onLocked }: { item: CatalogItem; state: LevelState; onOpen: () => void; onLocked: () => void }) {
+  const ring = useFocusRing()
   const label = `Level ${item.campaignLevel}, ${state}`
   if (state === 'locked') {
     return (
       <View style={styles.cell}>
-        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Locked. Explains how to unlock it." onPress={onLocked} style={[styles.tile, styles.locked]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Locked. Explains how to unlock it." onPress={onLocked} onFocus={ring.onFocus} onBlur={ring.onBlur} style={[styles.tile, styles.locked, ring.visible && focusRingStyle(radius.tile)]}>
           <Txt variant="cell" color={color.faintSoft} maxFontSizeMultiplier={1.2}>{String(item.campaignLevel)}</Txt>
         </Pressable>
       </View>

@@ -161,11 +161,20 @@ test('help, privacy and support pages keep their copy', async () => {
   } finally { await h.close() }
 })
 
-test('the delete screen asks for a password unless the player is known to be a guest', async () => {
+test('the delete screen treats an unknown identity as a guest, like Account: no password, guest title', async () => {
   const snapshot = { identity: null }, runtime = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
   const services = { runtime } as unknown as Services
   await render(<DeleteScreen services={services} onBack={jest.fn()} />)
+  expect(screen.queryByLabelText('Current password for deletion')).toBeNull()
+  expect(screen.getByText('Delete guest data')).toBeVisible()
+})
+
+test('the delete screen asks for a password for a signed-in account', async () => {
+  const snapshot = { identity: { id: 'u1', isAnonymous: false, email: 'a@b.c' } }, runtime = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
+  const services = { runtime } as unknown as Services
+  await render(<DeleteScreen services={services} onBack={jest.fn()} />)
   expect(screen.getByLabelText('Current password for deletion')).toBeVisible()
+  expect(screen.getByText('Delete account and data')).toBeVisible()
 })
 
 test('account info rows show a focus ring', async () => {

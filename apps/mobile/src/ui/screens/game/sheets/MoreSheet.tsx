@@ -4,6 +4,7 @@ import { analyzeModeFor } from '@scorelogic/contracts'
 import { Icon, Sheet, Txt, type IconName } from '../../../kit/index.ts'
 import type { Puzzle } from '../../../../core/types.ts'
 import { color, radius, space } from '../../../theme/tokens.ts'
+import { focusRingStyle, useFocusRing } from '../../../kit/focusRing.ts'
 
 export type MoreReasons = { reveal: string | null; replay: string | null; analyze: string | null }
 
@@ -29,9 +30,10 @@ export function MoreSheet({ visible, puzzle, reasons, analyzing = false, onRevea
 
 function Row({ icon, title, caption, reason, tone, onPress }: { icon: IconName; title: string; caption: string; reason: string | null; tone?: 'danger'; onPress: () => void }) {
   const disabled = reason !== null
+  const ring = useFocusRing(disabled)
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} accessibilityHint={reason ?? caption} accessibilityState={{ disabled }}
-      disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+      disabled={disabled} onPress={onPress} onFocus={ring.onFocus} onBlur={ring.onBlur} style={({ pressed }) => [styles.row, pressed && styles.pressed, ring.visible && focusRingStyle(radius.key)]}>
       <View style={[styles.icon, tone === 'danger' && styles.dangerIcon, disabled && styles.dim]}>
         <Icon name={icon} size={20} color={tone === 'danger' ? color.danger : color.forest} />
       </View>

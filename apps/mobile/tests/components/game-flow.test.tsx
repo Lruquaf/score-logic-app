@@ -85,7 +85,10 @@ const tool = (name: string) => screen.getByRole('button', { name, hidden: true }
 test('checkToast prefers the server message and otherwise uses the short copy for each mode', () => {
   expect(checkToast(feedback('EXACT_WRONG_CELLS', { message: 'Adjust your home score.' }))).toBe('Adjust your home score.')
   expect(checkToast(feedback('EXACT_WRONG_CELLS', { wrongCells: [{ matchId: 'm1', side: 'home' }, { matchId: 'm2', side: 'away' }] }))).toBe('2 scores need another look')
-  expect(checkToast(feedback('WRONG_MATCH', { wrongMatchIds: ['m1'] }))).toBe('1 matches need another look')
+  expect(checkToast(feedback('WRONG_MATCH', { wrongMatchIds: ['m1'] }))).toBe('1 match needs another look')
+  expect(checkToast(feedback('EXACT_WRONG_CELLS', { wrongCells: [{ matchId: 'm1', side: 'home' }] }))).toBe('1 score needs another look')
+  expect(checkToast(feedback('EXACT_WRONG_OUTCOMES', { wrongOutcomeMatchIds: ['m1'] }))).toBe('1 match needs another look')
+  expect(checkToast(feedback('ERROR_COUNT', { errorCount: 1 }))).toBe('1 score is off')
   expect(checkToast(feedback('EXACT_WRONG_OUTCOMES', { wrongOutcomeMatchIds: ['m1', 'm2', 'm4'] }))).toBe('3 matches need another look')
   expect(checkToast(feedback('ERROR_COUNT', { errorCount: 4 }))).toBe('4 scores are off')
   expect(checkToast(feedback('CORRECTNESS_ONLY'))).toBe('Not quite yet')
@@ -168,7 +171,7 @@ test('Check marks the server-selected cell, editing clears feedback', async () =
     await userEvent.press(screen.getByRole('button', { name: 'Northbank home score against Rovers, empty, entered' }))
     await userEvent.press(screen.getByRole('button', { name: '2' }))
     await userEvent.press(screen.getByRole('button', { name: 'Check' }))
-    expect(await screen.findByText('1 scores need another look')).toBeOnTheScreen()
+    expect(await screen.findByText('1 score needs another look')).toBeOnTheScreen()
     const wrong = 'Northbank home score against Rovers, 2, needs another look'
     expect(screen.getByRole('button', { name: wrong })).toBeOnTheScreen()
     expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Error)

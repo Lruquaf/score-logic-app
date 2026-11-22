@@ -89,3 +89,18 @@ test('a puzzle that cannot open names the failure kind, with a way to retry and 
     expect(screen.getByRole('button', { name: 'Back' })).toBeVisible()
   } finally { await h.close() }
 })
+
+test('hardware back closes the 10+ picker instead of leaving the screen', async () => {
+  const rn = require('react-native')
+  const handlers: (() => boolean)[] = []
+  const remove = jest.fn()
+  const back = jest.spyOn(rn.BackHandler, 'addEventListener').mockImplementation((_event: unknown, handler: unknown) => { handlers.push(handler as () => boolean); return { remove } })
+  const onClose = jest.fn()
+  const view = await render(<TenPlusPicker onPick={jest.fn()} onClose={onClose} />)
+  expect(handlers).toHaveLength(1)
+  expect(handlers[0]()).toBe(true)
+  expect(onClose).toHaveBeenCalledTimes(1)
+  await view.unmount()
+  expect(remove).toHaveBeenCalled()
+  back.mockRestore()
+})

@@ -13,10 +13,15 @@ export function dayLabel(date: string | null) {
   return `${day} ${monthNames[month - 1]}`
 }
 
-/** Where today's daily stands, for the Home card. A revealed answer is a result but never a solve. */
+/**
+ * Where today's daily stands, for the Home card. A revealed answer is a result but never a solve.
+ * "Solved" needs the solved attempt itself: that is what the Solved screen renders. A completed daily without
+ * attempt data stays "open", so Play opens the board and loads the result instead of a dead end.
+ */
 export function dailyOutcome(progress: PuzzleData['progress']): 'solved' | 'revealed' | 'open' {
   if (!terminal(progress)) return 'open'
-  return progress?.currentAttempt?.status === 'SOLVED' || (!progress?.currentAttempt && !progress?.answerRevealed) ? 'solved' : 'revealed'
+  if (progress?.currentAttempt?.status === 'SOLVED') return 'solved'
+  return progress?.currentAttempt || progress?.answerRevealed ? 'revealed' : 'open'
 }
 
 export type ContinueTarget = { target: string; title: string; elapsedSec: number; filled: number; total: number; cells: (number | null)[] }

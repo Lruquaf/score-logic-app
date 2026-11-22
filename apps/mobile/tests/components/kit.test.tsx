@@ -275,3 +275,56 @@ test('only the sheet handle and title take the drag gesture; scrolling content i
   expect(grab.queryByTestId('sheet-scroll')).toBeNull()
   expect(grab.queryByText('Body')).toBeNull()
 })
+
+test('Toast is announced explicitly on iOS only; Android relies on its live region', async () => {
+  const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined)
+  const original = Platform.OS
+  jest.useFakeTimers()
+  try {
+    for (const os of ['ios', 'android'] as const) {
+      announce.mockClear()
+      Platform.OS = os
+      const view = await render(<ToastProvider><ToastButton /></ToastProvider>)
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+      await user.press(screen.getByRole('button', { name: 'Show' }))
+      if (os === 'ios') { expect(announce).toHaveBeenCalledTimes(1); expect(announce).toHaveBeenCalledWith('Saved') } else expect(announce).not.toHaveBeenCalled()
+      await act(async () => { jest.advanceTimersByTime(3000) })
+      await view.unmount()
+    }
+  } finally { Platform.OS = original; announce.mockRestore(); jest.useRealTimers() }
+})
+
+test('a Sheet still unmounts when reduced motion flips during its exit', async () => {
+  jest.useFakeTimers()
+  let resolve!: (value: boolean) => void
+  const reduce = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockImplementationOnce(() => new Promise<boolean>(done => { resolve = done }))
+  try {
+    const ref = createRef<React.ComponentRef<typeof View>>()
+    const view = await render(<Harness visible onClose={() => undefined} returnFocus={ref} />)
+    await view.rerender(<Harness visible={false} onClose={() => undefined} returnFocus={ref} />)
+    expect(screen.getByTestId('sheet')).toBeOnTheScreen()
+    // The preference resolves (reduced true -> false) mid-exit and used to cancel the unmount timer.
+    await act(async () => { resolve(false); jest.advanceTimersByTime(60) })
+    await act(async () => { jest.advanceTimersByTime(400) })
+    expect(screen.queryByTestId('sheet')).toBeNull()
+    await view.unmount()
+  } finally { reduce.mockRestore(); jest.useRealTimers() }
+})
+
+test('focus rings show on the home, level, more-sheet and analysis pressables', async () => {
+  const { DailyCard } = require('../../src/ui/screens/home/DailyCard')
+  const { AnalysisStatus } = require('../../src/ui/screens/game/AnalysisStatus')
+  const { LevelGrid } = require('../../src/ui/screens/pack/LevelGrid')
+  const progress = { status: 'COMPLETED', answerRevealed: false, timeTakenSec: 90, currentAttempt: { id: 'a', status: 'SOLVED', elapsedTimeSec: 90, hintsUsed: 0, kind: 'FIRST' } }
+  const daily = { puzzle: { dailyDate: '2026-11-21', effectiveDifficulty: 'BEGINNER', initialRevealedMatches: [] }, progress }
+  const item = { id: 'p1', campaignLevel: 2, campaignPack: 'BEGINNER' }
+  await render(<>
+    <DailyCard daily={daily} wide={false} onPlay={() => undefined} onOpenSolved={() => undefined} />
+    <AnalysisStatus mode="GUIDED" analyzing={false} paused={null} verdict={null} onCheck={() => undefined} onDone={() => undefined} />
+    <LevelGrid levels={[item]} states={new Map([['p1', 'locked']])} onOpen={() => undefined} onLocked={() => undefined} />
+  </>)
+  for (const name of [/Daily puzzle solved/, 'Check board', 'Level 2, locked']) {
+    await fireEvent(screen.getByRole('button', { name }), 'focus')
+    expect(screen.getByRole('button', { name })).toHaveStyle({ outlineWidth: 3 })
+  }
+})

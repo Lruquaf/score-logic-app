@@ -7,6 +7,7 @@ import { formatDuration, shareInvitation } from '../../../core/puzzle.ts'
 import type { Draft, Progress, Puzzle } from '../../../core/types.ts'
 import type { Services } from '../../services.ts'
 import { color, gradient, radius, space } from '../../theme/tokens.ts'
+import { focusRingStyle, useFocusRing } from '../../kit/focusRing.ts'
 import { FullScreenState } from '../states/FullScreenState.tsx'
 import { gameTitle } from '../game/GameScreen.tsx'
 import { AttemptSummary, isNewBest, isPerfect } from './AttemptSummary.tsx'
@@ -30,6 +31,7 @@ export function SolvedScreen(props: Props) {
 
 function Result({ services, onNext, onHome, puzzle, progress, draft }: Props & { puzzle: Puzzle; progress: Progress; draft: Draft }) {
   const insets = useSafeAreaInsets(), topInset = useTopInset()
+  const homeRing = useFocusRing()
   const attempt = progress.currentAttempt!
   // One success haptic when the screen first shows, alongside the tick (spec 9).
   useEffect(() => { haptic('success') }, [])
@@ -93,7 +95,7 @@ function Result({ services, onNext, onHome, puzzle, progress, draft }: Props & {
                 </View>
                 <View style={styles.half}><Button title="Copy invitation" variant="light" onPress={() => { void copy() }} /></View>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Back home" onPress={onHome} hitSlop={8} style={styles.link}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Back home" onPress={onHome} onFocus={homeRing.onFocus} onBlur={homeRing.onBlur} hitSlop={8} style={[styles.link, homeRing.visible && focusRingStyle(radius.key)]}>
                 <Txt variant="cardTitle" color={color.forest}>Back home</Txt>
               </Pressable>
             </View>

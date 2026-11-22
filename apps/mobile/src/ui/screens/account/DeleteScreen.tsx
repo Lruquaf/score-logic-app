@@ -16,10 +16,11 @@ export function DeleteScreen({ services, onBack }: { services: Services; onBack:
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not confirm deletion.') }
     finally { setBusy(false); setPassword('') }
   }
-  const needsPassword = !identity?.isAnonymous
+  const guest = !identity || identity.isAnonymous
+  const needsPassword = !guest
   return (
     <>
-      <ScreenHeader title={identity?.isAnonymous ? 'Delete guest data' : 'Delete account and data'} onBack={onBack} />
+      <ScreenHeader title={guest ? 'Delete guest data' : 'Delete account and data'} onBack={onBack} />
       <ScrollView testID="delete-screen" automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" style={styles.screen} contentContainerStyle={styles.content}>
         <Txt variant="body">This removes this player’s profile, attempts, progress, completions, notes and sessions from the active service and clears this player’s saved data on this device. Shared puzzle content and invitations in other apps remain.</Txt>
         <Txt variant="body" color={color.muted}>Backups and minimized operational records follow separate retention policies. This does not promise immediate removal from every backup.</Txt>

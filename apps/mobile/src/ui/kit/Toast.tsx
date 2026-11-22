@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { AccessibilityInfo, Platform, StyleSheet, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useReducedMotion } from '../motion/useReducedMotion.ts'
 import { color, motion, radius, space } from '../theme/tokens.ts'
@@ -21,6 +21,8 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const counter = useRef(0)
   const show = useCallback((message: string, tone: Tone = 'neutral') => {
     if (timer.current) clearTimeout(timer.current)
+    // iOS ignores accessibilityLiveRegion and the alert role, so VoiceOver needs an explicit announcement. Android's live region covers it there.
+    if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(message)
     setToast({ id: ++counter.current, message, tone })
     timer.current = setTimeout(() => setToast(null), TOAST_MS)
   }, [])

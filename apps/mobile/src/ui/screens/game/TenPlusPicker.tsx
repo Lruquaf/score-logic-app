@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { BackHandler, StyleSheet, View } from 'react-native'
 import { Txt } from '../../kit/index.ts'
 import { focusNode } from '../../kit/focus.ts'
 import { Key, padStyles } from './Keypad.tsx'
@@ -11,6 +11,11 @@ const values = Array.from({ length: 10 }, (_, i) => String(10 + i))
 export function TenPlusPicker({ onPick, onClose }: { onPick: (value: string) => void; onClose: () => void }) {
   const heading = useRef<React.ComponentRef<typeof Txt> | null>(null)
   useEffect(() => { focusNode(heading.current) }, [])
+  useEffect(() => {
+    // Hardware back closes the picker first instead of leaving the screen. react-native-web returns no subscription.
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true }) as { remove(): void } | undefined
+    return () => sub?.remove()
+  }, [onClose])
   const key = (value: string) => <Key key={value} label={value} disabled={false} onPress={() => onPick(value)} small>{value}</Key>
   return (
     <View style={padStyles.pad}>

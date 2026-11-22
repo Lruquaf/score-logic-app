@@ -58,13 +58,13 @@ async function play(options: Options = {}) {
     }
     return boards.get(id)!
   }
-  const server = { commands: [] as string[], correct: true }
+  const server = { commands: [] as string[], correct: true, catalogHits: 0 }
   const saved = vault(), database = store(), rng = random()
   await saved.set('session', identity())
   if (current >= 0) await saved.set('auth-return', { target: startId })
   const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async (url, request) => {
     const path = new URL(url).pathname.replace('/api/v1', '')
-    if (path === '/puzzles/campaign') return json(envelope({ puzzles: catalog, progress: [] }))
+    if (path === '/puzzles/campaign') { server.catalogHits++; return json(envelope({ puzzles: catalog, progress: [] })) }
     const id = path === '/puzzles/daily' ? dailyId : path.split('/')[2], { puzzle, progress: canonical } = board(id)
     if (path.endsWith('/commands')) {
       const body = JSON.parse(String(request?.body))
@@ -105,8 +105,13 @@ async function play(options: Options = {}) {
     await userEvent.press(within(await screen.findByTestId('reveal-sheet')).getByRole('button', { name: 'Reveal answer' }))
     await screen.findByTestId('revealed-panel')
   }
+  // The absence of "Next level" only means something once the catalog response has been served and rendered.
+  const catalogLoaded = async () => {
+    await waitFor(() => expect(server.catalogHits).toBeGreaterThan(0))
+    await act(async () => { await new Promise(done => setTimeout(done, 0)) })
+  }
   const success = () => jest.mocked(Haptics.notificationAsync).mock.calls.filter(call => call[0] === Haptics.NotificationFeedbackType.Success).length
-  return { services, server, catalog, solve, reveal, success, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
+  return { services, server, catalog, solve, reveal, catalogLoaded, success, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
 }
 
 function attemptProgress(kind: 'STANDARD' | 'REPLAY') {
@@ -202,8 +207,7 @@ test('Next level crosses a pack boundary but never bypasses a locked neighbour',
   const locked = await play({ level: 29, nextUnlocked: false })
   try {
     await locked.solve()
-    await act(async () => { await Promise.resolve() })
-    await waitFor(() => expect(locked.services.runtime.getSnapshot().phase).toBe('ready'))
+    await locked.catalogLoaded()
     expect(screen.queryByRole('button', { name: 'Next level' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Back home' })).toBeOnTheScreen()
   } finally { await locked.close() }
@@ -294,7 +298,7 @@ test('a revealed campaign board offers "Next level" only when the next one is op
   const locked = await play({ level: 4, nextUnlocked: false })
   try {
     await locked.reveal()
-    await waitFor(() => expect(locked.services.runtime.getSnapshot().phase).toBe('ready'))
+    await locked.catalogLoaded()
     expect(screen.queryByRole('button', { name: 'Next level' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Back home' })).toBeOnTheScreen()
   } finally { await locked.close() }

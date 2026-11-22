@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
 import { Txt } from '../../kit/index.ts'
 import type { boardVerdict } from '../../../core/game-view.ts'
 import { color, space } from '../../theme/tokens.ts'
+import { focusRingStyle, useFocusRing } from '../../kit/focusRing.ts'
 
 type Verdict = NonNullable<ReturnType<typeof boardVerdict>>
 const verdictCopy: Record<Verdict['status'], string> = {
@@ -40,9 +41,10 @@ export function AnalysisStatus({ mode, analyzing, paused, verdict, onCheck, onDo
 }
 
 function Action({ title, primary, onPress }: { title: string; primary?: boolean; onPress: () => void }) {
+  const ring = useFocusRing()
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} hitSlop={8}
-      style={({ pressed }) => [styles.action, primary ? styles.primary : styles.light, pressed && styles.pressed]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} onFocus={ring.onFocus} onBlur={ring.onBlur} hitSlop={8}
+      style={({ pressed }) => [styles.action, primary ? styles.primary : styles.light, pressed && styles.pressed, ring.visible && focusRingStyle(10)]}>
       <Txt variant="body" weight={800} color={primary ? color.card : color.forest} maxFontSizeMultiplier={1.3}>{title}</Txt>
     </Pressable>
   )

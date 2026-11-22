@@ -96,9 +96,15 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
     fade.set(withTiming(0, { duration: EXIT_MS }))
     if (!reduced) y.set(withTiming(sheetHeight.get(), { duration: EXIT_MS, easing: Easing.bezier(...motion.easeOut) }))
     pendingReturn.current = true
+  }, [visible, reduced, fade, y, sheetHeight])
+
+  // The unmount timer lives apart from the exit animation effect: a changed `reduced` or `returnFocus`
+  // during the exit must not cancel it, or the invisible overlay would keep swallowing touches.
+  useEffect(() => {
+    if (visible || !mounted) return
     const timer = setTimeout(() => setMounted(false), EXIT_MS)
     return () => clearTimeout(timer)
-  }, [visible, reduced, fade, y, sheetHeight, returnFocus])
+  }, [visible, mounted])
 
   // Return focus only after the modal overlay is gone and the scope has un-hidden the background;
   // focusing a hidden element fails silently on VoiceOver and TalkBack.

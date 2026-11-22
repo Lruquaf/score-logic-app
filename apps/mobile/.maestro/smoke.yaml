@@ -13,14 +13,24 @@ appId: ${APP_ID}
 - tapOn: "Back"
 - tapOn: "Back"
 - assertVisible: "Daily puzzle"
-- tapOn: "Play|Review"
-- assertVisible: "Daily · .*"
-- assertVisible: "More"
+# A solved daily has no Play/Review button (its card opens the result), so only drive the board when one is offered.
+- runFlow:
+    when:
+      visible: "Play|Review"
+    commands:
+      - tapOn: "Play|Review"
+      - assertVisible: "Daily · .*"
+      - assertVisible: "More"
 - stopApp
 - launchApp:
     clearState: false
     stopApp: true
 - assertVisible: "scorelogic"
-- tapOn: "Play|Review"
-- assertVisible: "Daily · .*"
-- assertVisible: "More"
+# A solved daily has no Play/Review button (its card opens the result), so only drive the board when one is offered.
+- runFlow:
+    when:
+      visible: "Play|Review"
+    commands:
+      - tapOn: "Play|Review"
+      - assertVisible: "Daily · .*"
+      - assertVisible: "More"
