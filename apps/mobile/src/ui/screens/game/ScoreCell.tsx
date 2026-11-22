@@ -66,7 +66,11 @@ export const ScoreCell = memo(function ScoreCell({ value, state, selected = stat
           ? <View style={styles.candidates} importantForAccessibility="no-hide-descendants">{candidates.map(n => <Txt key={n} variant="label" color={color.field} maxFontSizeMultiplier={1.3} style={styles.candidate}>{n}</Txt>)}</View>
           : <Txt variant="cell" color={color.faintSoft} maxFontSizeMultiplier={1.3} importantForAccessibility="no">–</Txt>}
       {state === 'hint' && <Txt variant="label" color={color.hintInk} maxFontSizeMultiplier={1.3} style={styles.corner}>Hint</Txt>}
-      {state === 'wrong' && <Txt variant="label" color={color.danger} maxFontSizeMultiplier={1.3} style={styles.corner}>!</Txt>}
+      {state === 'wrong' && (
+        <View testID="wrong-badge" style={styles.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Txt variant="label" color={color.card} maxFontSizeMultiplier={1} style={styles.badgeMark}>!</Txt>
+        </View>
+      )}
       {legacyNote && value === null && <View style={styles.noteDot} />}
     </Pressable>
   )
@@ -78,5 +82,8 @@ const styles = StyleSheet.create({
   candidates: { flexDirection: 'row', flexWrap: 'wrap', width: 34, justifyContent: 'center' },
   candidate: { width: 11, textAlign: 'center', fontSize: 9, letterSpacing: 0 },
   corner: { position: 'absolute', top: 1, right: 3, fontSize: 7, letterSpacing: 0.2 },
+  // Round danger badge in the top-right corner, clear of the centred digit and inside the 40x46 box (mockup 04).
+  badge: { position: 'absolute', top: 2, right: 2, width: 15, height: 15, borderRadius: 7.5, backgroundColor: color.danger, alignItems: 'center', justifyContent: 'center' },
+  badgeMark: { fontSize: 10, lineHeight: 12, letterSpacing: 0 },
   noteDot: { position: 'absolute', bottom: 3, width: 4, height: 4, borderRadius: 2, backgroundColor: color.field },
 })

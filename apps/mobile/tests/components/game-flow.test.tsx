@@ -1,5 +1,5 @@
 import React from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, StyleSheet } from 'react-native'
 import * as Haptics from 'expo-haptics'
 import { act, fireEvent, render, screen, userEvent, waitFor, within } from '@testing-library/react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -303,6 +303,36 @@ test('official actions are disabled offline, during conflict and while pending, 
     expect(await screen.findByTestId('conflict-sheet')).toBeOnTheScreen()
     expect(tool('Hint')).toBeDisabled()
     expect(tool('Hint').props.accessibilityHint).toBe('Choose which board to keep first')
+  } finally { await h.close() }
+})
+
+test('a conflict that arrives while More is open replaces it and keeps the board hidden from screen readers', async () => {
+  const h = await game()
+  try {
+    await userEvent.press(screen.getByRole('button', { name: 'More' }))
+    h.server.reject = true
+    await act(async () => { await h.services.controller.submit().catch(() => undefined) })
+    expect(await screen.findByTestId('conflict-sheet')).toBeOnTheScreen()
+    await gone('more-sheet')
+    const behind = screen.getByTestId('sheet-behind', { includeHiddenElements: true }).props
+    expect(behind.importantForAccessibility).toBe('no-hide-descendants')
+    expect(behind.accessibilityElementsHidden).toBe(true)
+  } finally { await h.close() }
+})
+
+test('a checked-wrong cell shows a round "!" badge beside the digit', async () => {
+  const h = await game()
+  try {
+    await userEvent.press(screen.getByRole('button', { name: 'Northbank home score against Rovers, empty, entered' }))
+    await userEvent.press(screen.getByRole('button', { name: '2' }))
+    await userEvent.press(screen.getByRole('button', { name: 'Check' }))
+    const wrong = await screen.findByRole('button', { name: 'Northbank home score against Rovers, 2, needs another look' })
+    const badge = within(wrong).getByTestId('wrong-badge', { includeHiddenElements: true })
+    const style = StyleSheet.flatten(badge.props.style)
+    expect(style.width).toBeGreaterThanOrEqual(14); expect(style.height).toBe(style.width)
+    expect(style.borderRadius).toBe(style.width / 2); expect(style.backgroundColor).toBe(color.danger)
+    const mark = StyleSheet.flatten(within(badge).getByText('!', { includeHiddenElements: true }).props.style)
+    expect(mark.color).toBe(color.card); expect(mark.fontSize).toBeGreaterThanOrEqual(10)
   } finally { await h.close() }
 })
 

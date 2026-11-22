@@ -11,16 +11,31 @@ const DISMISS_VELOCITY = 800
 const DISMISS_FRACTION = 0.3
 const EXIT_MS = 180
 
-const ScopeContext = createContext<((open: boolean) => void) | null>(null)
+type Scope = { report(id: object, open: boolean): void; othersOpen(id: object): boolean }
+const ScopeContext = createContext<Scope | null>(null)
 
 /**
- * Wraps a screen. Content passed as children is hidden from screen readers while a Sheet
+ * Wraps a screen. Content passed as children is hidden from screen readers while any Sheet
  * rendered through `overlay` is open. The overlay is a sibling, so it stays reachable.
+ * Open sheets are tracked one by one, so chained sheets (one closing as the next opens,
+ * possibly in different commits) never expose the background.
  */
 export function SheetScope({ children, overlay }: { children: React.ReactNode; overlay: React.ReactNode }) {
-  const [open, setOpen] = useState(false)
+  const [openCount, setOpenCount] = useState(0)
+  const [scope] = useState<Scope>(() => {
+    const ids = new Set<object>()
+    return {
+      report(id, open) {
+        if (open === ids.has(id)) return
+        if (open) ids.add(id); else ids.delete(id)
+        setOpenCount(ids.size)
+      },
+      othersOpen: id => [...ids].some(other => other !== id),
+    }
+  })
+  const open = openCount > 0
   return (
-    <ScopeContext.Provider value={setOpen}>
+    <ScopeContext.Provider value={scope}>
       <View style={styles.fill}>
         <View
           testID="sheet-behind"
@@ -48,7 +63,7 @@ export type SheetProps = {
 
 export function Sheet({ visible, title, onClose, children, testID, returnFocus }: SheetProps) {
   const reduced = useReducedMotion()
-  const report = useContext(ScopeContext)
+  const scope = useContext(ScopeContext)
   const { height: windowHeight } = useWindowDimensions()
   const [mounted, setMounted] = useState(false)
   const headingRef = useRef<Text_ | null>(null)
@@ -58,8 +73,9 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
   const y = useSharedValue(windowHeight)
   const fade = useSharedValue(0)
 
-  useEffect(() => { report?.(visible) }, [report, visible])
-  useEffect(() => () => report?.(false), [report])
+  const [id] = useState(() => ({}))
+  useEffect(() => { scope?.report(id, visible) }, [scope, id, visible])
+  useEffect(() => () => scope?.report(id, false), [scope, id])
 
   useEffect(() => {
     if (visible) {
@@ -86,8 +102,10 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
   useEffect(() => {
     if (mounted || !pendingReturn.current) return
     pendingReturn.current = false
+    // Closed into a follow-up sheet: focus belongs to that sheet's heading, not to the hidden background.
+    if (scope?.othersOpen(id)) return
     focusNode(returnFocus?.current ?? null)
-  }, [mounted, returnFocus])
+  }, [mounted, returnFocus, scope, id])
 
   useEffect(() => {
     if (!visible) return

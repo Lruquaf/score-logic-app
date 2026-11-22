@@ -137,6 +137,47 @@ test('a Sheet open at mount ends opaque and in place once the reduced-motion pre
   } finally { jest.useRealTimers() }
 })
 
+function Chain({ first, second, returnFocus }: { first: boolean; second: boolean; returnFocus: React.RefObject<React.ComponentRef<typeof View> | null> }) {
+  return (
+    <SheetScope overlay={<>
+      <Sheet visible={first} title="First" onClose={() => undefined} returnFocus={returnFocus} testID="first"><Text>One</Text></Sheet>
+      <Sheet visible={second} title="Second" onClose={() => undefined} returnFocus={returnFocus} testID="second"><Text>Two</Text></Sheet>
+    </>}>
+      <View ref={returnFocus} testID="opener" accessible><Text>Opener</Text></View>
+    </SheetScope>
+  )
+}
+
+test('closing a sheet into a follow-up sheet keeps focus in the follow-up, not on the opener behind it', async () => {
+  const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => undefined)
+  const tags = new Map<unknown, number>()
+  const rn = require('react-native')
+  const handle = jest.spyOn(rn, 'findNodeHandle').mockImplementation((node: unknown) => node ? (tags.get(node) ?? (tags.set(node, tags.size + 1), tags.size)) : null)
+  jest.useFakeTimers()
+  try {
+    const ref = createRef<React.ComponentRef<typeof View>>()
+    const view = await render(<Chain first second={false} returnFocus={ref} />)
+    await view.rerender(<Chain first={false} second returnFocus={ref} />)
+    await act(async () => { jest.advanceTimersByTime(250) })
+    expect(focus.mock.calls.map(call => call[0])).not.toContain(tags.get(ref.current))
+    await view.rerender(<Chain first={false} second={false} returnFocus={ref} />)
+    await act(async () => { jest.advanceTimersByTime(250) })
+    expect(focus.mock.calls.at(-1)![0]).toBe(tags.get(ref.current))
+  } finally { focus.mockRestore(); handle.mockRestore(); jest.useRealTimers() }
+})
+
+test('the background stays hidden while any sheet is open, even when another closes in a later commit', async () => {
+  const ref = createRef<React.ComponentRef<typeof View>>()
+  const behind = () => screen.getByTestId('sheet-behind', { includeHiddenElements: true }).props
+  const view = await render(<Chain first second={false} returnFocus={ref} />)
+  await view.rerender(<Chain first second returnFocus={ref} />)
+  await view.rerender(<Chain first={false} second returnFocus={ref} />)
+  expect(behind().importantForAccessibility).toBe('no-hide-descendants')
+  expect(behind().accessibilityElementsHidden).toBe(true)
+  await view.rerender(<Chain first={false} second={false} returnFocus={ref} />)
+  expect(behind().accessibilityElementsHidden).toBe(false)
+})
+
 function ToastButton() {
   const toast = useToast()
   return <Button title="Show" variant="light" onPress={() => toast.show('Saved')} />
