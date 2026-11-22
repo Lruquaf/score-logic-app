@@ -1,12 +1,14 @@
 import React, { useSyncExternalStore } from 'react'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { ScrollView, StyleSheet, View } from 'react-native'
 import { userProgressResponseSchema, userStatsDataSchema } from '@scorelogic/contracts'
-import { Button, Card, Ring, ScoreboardStrip, Skeleton, Txt } from '../../kit/index.ts'
+import { Button, Card, PressRow, Ring, ScoreboardStrip, Txt } from '../../kit/index.ts'
 import { duration } from '../../../core/player.ts'
 import type { Services } from '../../services.ts'
 import { color, space } from '../../theme/tokens.ts'
 import { usePlayerResource } from '../../usePlayerResource.ts'
 import { ScreenHeader } from '../ScreenHeader.tsx'
+import { StatsSkeleton } from '../states/LoadingSkeletons.tsx'
+import { SectionError } from '../states/SectionError.tsx'
 
 type Entry = NonNullable<ReturnType<typeof userProgressResponseSchema.shape.data.parse>['progress']>['entries'][number]
 
@@ -46,7 +48,7 @@ export function StatsScreen({ services, onBack, onGame }: { services: Services; 
     <View testID="stats-screen" style={styles.screen}>
       <ScreenHeader title="Your record" subtitle={subtitle} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
-        {!stats.data && stats.loading ? <View style={styles.gap}><Skeleton width="100%" height={64} radius={16} /><Skeleton width="100%" height={180} radius={18} /></View> : null}
+        {!stats.data && stats.loading && !stats.error ? <StatsSkeleton /> : null}
         {!stats.data && stats.error ? (
           <View style={styles.gap}>
             <Txt variant="body" color={color.muted} accessibilityRole="alert">Your stats could not be loaded. Check your connection and try again.</Txt>
@@ -107,14 +109,20 @@ export function StatsScreen({ services, onBack, onGame }: { services: Services; 
         {value && entries.length ? (
           <Card style={styles.group}>
             {entries.map((entry, index) => (
-              <Pressable key={entry.puzzleId} accessibilityRole="button" accessibilityLabel={`Open ${entryName(entry)} puzzle`} onPress={() => onGame(entry.puzzleId)} style={[styles.record, index > 0 && styles.divider]}>
+              <PressRow key={entry.puzzleId} label={`Open ${entryName(entry)} puzzle`} onPress={() => onGame(entry.puzzleId)} style={[styles.record, index > 0 && styles.divider]}>
                 <Txt variant="cardTitle" importantForAccessibility="no">{entryTitle(entry)}</Txt>
                 <Txt variant="body" color={color.muted} importantForAccessibility="no">{entry.status.toLowerCase().replaceAll('_', ' ')} · {entry.attempts} attempts · {entry.hintsUsed} hints</Txt>
                 <Txt variant="body" color={color.muted} importantForAccessibility="no">Official saved time: {duration(entry.timeTakenSec)}{entry.answerRevealed ? ' · answer revealed on latest activity' : ''}</Txt>
-              </Pressable>
+              </PressRow>
             ))}
           </Card>
         ) : value && history.data ? <Txt variant="body" color={color.muted}>No puzzles yet. Play a daily or a campaign level to begin.</Txt> : null}
+        {value && history.error && !history.data ? (
+          <>
+            <Txt variant="label" color={color.muted} style={styles.label}>Recent</Txt>
+            <SectionError message="Recent puzzles did not load." hint="Check your connection." onRetry={history.refresh} />
+          </>
+        ) : null}
       </ScrollView>
     </View>
   )

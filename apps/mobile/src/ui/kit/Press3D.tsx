@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { Pressable, StyleSheet, type StyleProp, type View, type ViewStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useReducedMotion } from '../motion/useReducedMotion.ts'
+import { focusRingStyle, useFocusRing } from './focusRing.ts'
 import { color, motion, radius } from '../theme/tokens.ts'
 
 export type PressVariant = 'primary' | 'light' | 'mint' | 'dark' | 'lime' | 'danger'
@@ -33,7 +34,7 @@ export type Press3DProps = {
 export function Press3D({ onPress, variant, selected, disabled, accessibilityLabel, accessibilityHint, testID, style, children, ref }: Press3DProps) {
   const reduced = useReducedMotion()
   const scale = useSharedValue(1)
-  const [focused, setFocused] = useState(false)
+  const ring = useFocusRing(disabled)
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
   const to = (value: number) => { if (!reduced) scale.set(withTiming(value, { duration: motion.press, easing: Easing.bezier(...motion.easeOut) })) }
   const palette = selected ? { bg: color.field, edge: color.fieldDeep, ink: color.card } : variantColors[variant]
@@ -51,9 +52,9 @@ export function Press3D({ onPress, variant, selected, disabled, accessibilityLab
       onPressOut={() => to(1)}
       focusable={!disabled}
       tabIndex={disabled ? -1 : 0}
-      onFocus={() => setFocused(true)}
-      onBlur={() => setFocused(false)}
-      style={[styles.hit, focused && styles.focus]}
+      onFocus={ring.onFocus}
+      onBlur={ring.onBlur}
+      style={[styles.hit, ring.visible && focusRingStyle(ownRadius(style))]}
     >
       <Animated.View style={[styles.surface, { backgroundColor: palette.bg, borderBottomColor: palette.edge }, disabled && styles.disabled, animated, style]}>
         {children}
@@ -62,6 +63,8 @@ export function Press3D({ onPress, variant, selected, disabled, accessibilityLab
   )
 }
 
+const ownRadius = (style: StyleProp<ViewStyle>) => { const value = StyleSheet.flatten(style)?.borderRadius; return typeof value === 'number' ? value : radius.button }
+
 const styles = StyleSheet.create({
   hit: { minHeight: 48, justifyContent: 'center' },
   surface: {
@@ -69,5 +72,4 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', flexDirection: 'row',
   },
   disabled: { opacity: 0.5 },
-  focus: { outlineWidth: 3, outlineColor: color.field, outlineOffset: 2, borderRadius: radius.button },
 })

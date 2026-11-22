@@ -16,7 +16,7 @@ export function DeleteScreen({ services, onBack }: { services: Services; onBack:
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Could not confirm deletion.') }
     finally { setBusy(false); setPassword('') }
   }
-  const needsPassword = identity?.isAnonymous === false
+  const needsPassword = !identity?.isAnonymous
   return (
     <>
       <ScreenHeader title={identity?.isAnonymous ? 'Delete guest data' : 'Delete account and data'} onBack={onBack} />

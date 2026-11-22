@@ -20,7 +20,9 @@ import { InfoScreen } from '../screens/account/InfoScreen.tsx'
 import { HomeScreen } from '../screens/home/HomeScreen.tsx'
 import { PackScreen } from '../screens/pack/PackScreen.tsx'
 import { TopInsetConsumed } from '../topInset.tsx'
+import { failureKind } from '../../core/runtime.ts'
 import { FullScreenState } from '../screens/states/FullScreenState.tsx'
+import { GameSkeleton } from '../screens/states/LoadingSkeletons.tsx'
 import { GameScreen } from '../screens/game/GameScreen.tsx'
 import { SolvedScreen } from '../screens/solved/SolvedScreen.tsx'
 import { OfflineStrip } from '../screens/states/OfflineStrip.tsx'
@@ -40,11 +42,10 @@ function Board({ services, target, onSolved, onBack, onNext, onHome }: { service
   const state = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
   const samePuzzle = services.controller.target === target && (target === 'daily' ? state.data?.data.puzzle.mode === 'daily' : state.data?.data.puzzle.id === target)
   if (samePuzzle && state.draft) return <GameScreen services={services} target={target} onSolved={onSolved} onBack={onBack} onNext={onNext} onHome={onHome} />
-  // Real loading skeletons replace this surface later (Task 13).
   const failed = Boolean(state.error) && !state.loading && services.controller.target === target
-  return failed
-    ? <FullScreenState icon="offline" title="Could not open this puzzle" body={state.error} actions={[{ title: 'Try again', variant: 'primary', onPress: () => { void services.controller.load(target) } }, { title: 'Back', variant: 'light', onPress: onBack }]} />
-    : <FullScreenState icon="timer" title="Opening your puzzle" pendingLabel="Loading your puzzle" actions={[]} />
+  if (!failed) return <GameSkeleton title={target === 'daily' ? 'Daily puzzle' : 'Puzzle'} onBack={onBack} />
+  const kind = failureKind(state.failure)
+  return <FullScreenState icon={kind === 'storage' ? 'lock' : 'offline'} title={kind === 'offline' ? titles.offline : kind === 'request' ? 'Could not open this puzzle' : titles[kind]} body={state.error} actions={[{ title: 'Try again', variant: 'primary', onPress: () => { void services.controller.load(target) } }, { title: 'Back', variant: 'light', onPress: onBack }]} />
 }
 
 /** Solved normally opens right after Check, with the board in the controller. From Home (a solved daily) it loads the puzzle first. */
@@ -71,7 +72,7 @@ export function AppRoot({ services }: { services: Services }) {
   const network = useNetworkState()
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => services.runtime.getSnapshot().transition); return () => sub.remove() }, [services])
   useEffect(() => {
-    const online = network.isConnected !== false && network.isInternetReachable !== false
+    const online = !services.config.design?.offline && network.isConnected !== false && network.isInternetReachable !== false
     services.runtime.setOnline(online)
     void services.lifecycle.connectivity(online)
   }, [services, network.isConnected, network.isInternetReachable])
@@ -121,7 +122,7 @@ export function AppRoot({ services }: { services: Services }) {
   }
   const restart = () => { void services.runtime.start() }
   if (state.phase === 'hydrating') return <Providers><FullScreenState icon="timer" title="Opening ScoreLogic" pendingLabel="Restoring your session and saved data" actions={[]} /></Providers>
-  if (state.phase === 'deleted') return <Providers><FullScreenState icon="delete" title="Your data has been deleted" body={state.message ?? 'This player’s active service data and local saved data have been removed. Starting again creates a separate guest.'} actions={[{ title: 'Start a new guest', variant: 'primary', disabled: state.transition, onPress: () => { void services.runtime.startNewGuest().catch(reason => services.runtime.report(reason)) } }]} /></Providers>
+  if (state.phase === 'deleted') return <Providers><FullScreenState icon="delete" title="Your data has been deleted" body="This player’s active service data and local saved data have been removed. Starting again creates a separate guest." actions={[{ title: 'Start a new guest', variant: 'primary', disabled: state.transition, onPress: () => { void services.runtime.startNewGuest().catch(reason => services.runtime.report(reason)) } }]}>{state.message ? <Txt variant="body" color={color.danger} accessibilityRole="alert" style={styles.centered}>{state.message}</Txt> : null}</FullScreenState></Providers>
   if (state.phase === 'blocked') return <Providers>{state.issue === 'session' ? <SessionGate runtime={services.runtime} state={state} /> : <BlockedState issue={state.issue} message={state.message} retry={restart} />}</Providers>
   return (
     <Providers>
@@ -163,5 +164,6 @@ function Providers({ children }: { children: React.ReactNode }) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  centered: { textAlign: 'center' },
   transition: { backgroundColor: color.forestDeeper, padding: space(3), alignItems: 'center' },
 })

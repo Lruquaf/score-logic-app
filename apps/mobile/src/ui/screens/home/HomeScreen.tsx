@@ -2,7 +2,7 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
 import { campaignResponseSchema, puzzleDataSchema } from '@scorelogic/contracts'
-import { Button, Card, IconButton, Txt } from '../../kit/index.ts'
+import { Card, IconButton, Txt } from '../../kit/index.ts'
 import { packOrder } from '../../../core/player.ts'
 import { continueTarget, packSummary, type ContinueTarget } from '../../../core/game-view.ts'
 import type { PuzzleData } from '../../../core/types.ts'
@@ -14,6 +14,8 @@ import { usePlayerResource } from '../../usePlayerResource.ts'
 import { ContinueCard } from './ContinueCard.tsx'
 import { DailyCard } from './DailyCard.tsx'
 import { PackRow } from './PackRow.tsx'
+import { HomeSkeleton } from '../states/LoadingSkeletons.tsx'
+import { SectionError } from '../states/SectionError.tsx'
 
 type Props = {
   services: Services
@@ -64,13 +66,12 @@ export function HomeScreen({ services, onStats, onAccount, onGame, onPack, onSol
           <IconButton icon="account" label="Account" onPress={onAccount} />
         </View>
       </View>
+      {!dailyData && !catalogData && (daily.loading || campaign.loading) && !daily.error && !campaign.error ? <ScrollView contentContainerStyle={styles.content}><HomeSkeleton /></ScrollView> : (
       <ScrollView contentContainerStyle={styles.content}>
         {resume
           ? <View style={styles.duo}><ContinueCard item={resume} onResume={() => onGame(resume.target)} />{dailyCard}</View>
           : dailyCard}
-        {daily.error && !dailyData
-          ? <View style={styles.notice}><Txt variant="body" color={color.muted} accessibilityRole="alert">{'Today’s puzzle could not be loaded.'}</Txt><Button title="Try again" variant="light" onPress={daily.refresh} /></View>
-          : null}
+        {daily.error && !dailyData ? <SectionError message="Daily puzzle did not load." hint="Check your connection." onRetry={daily.refresh} /> : null}
         <View style={styles.label}>
           <Txt variant="label" color={color.muted}>Campaign</Txt>
           <Txt variant="label" color={color.muted} style={styles.num}>{catalogData ? `${total} / 150` : ''}</Txt>
@@ -79,6 +80,7 @@ export function HomeScreen({ services, onStats, onAccount, onGame, onPack, onSol
           {packOrder.map((pack, index) => <PackRow key={pack} pack={pack} solved={counts[index]} last={index === packOrder.length - 1} onPress={() => onPack(pack)} />)}
         </Card>
       </ScrollView>
+      )}
     </View>
   )
 }
@@ -89,7 +91,6 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: 'row', gap: space(2) },
   content: { paddingHorizontal: space(3), paddingBottom: space(6), gap: space(3), width: '100%', maxWidth: 560, alignSelf: 'center' },
   duo: { flexDirection: 'row', gap: space(2.5) },
-  notice: { gap: space(2) },
   label: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space(1), marginTop: space(1) },
   num: { fontVariant: ['tabular-nums'] },
   packs: { padding: 0, overflow: 'hidden' },

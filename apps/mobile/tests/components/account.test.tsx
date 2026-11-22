@@ -1,5 +1,7 @@
 import { AccessibilityInfo, Alert } from 'react-native'
-import { fireEvent, screen, userEvent } from '@testing-library/react-native'
+import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
+import { DeleteScreen } from '../../src/ui/screens/account/DeleteScreen'
+import type { Services } from '../../src/ui/services'
 import { openApp } from './support/app-harness'
 
 beforeEach(() => {
@@ -71,6 +73,7 @@ test('a rejected sign-in remains editable and a successful retry returns to the 
     await fireEvent.changeText(screen.getByLabelText('Password'), 'correct-password')
     await userEvent.press(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByTestId('home-screen')).toBeVisible()
+    await waitFor(() => expect(screen.queryByLabelText('Email')).toBeNull())
     expect(h.services.runtime.getSnapshot().identity!.email).toBe('player@example.invalid')
     expect(h.authBodies[1].guestBarrier).toEqual({ commandsSettled: true, draftsSynced: true })
   } finally { await h.close() }
@@ -86,6 +89,7 @@ test('registration checks confirmation; guest continuation returns without an au
     expect(screen.getByText('The passwords do not match.')).toBeVisible()
     expect(h.authBodies).toHaveLength(0)
     await userEvent.press(screen.getByRole('button', { name: 'Continue as guest' }))
+    await waitFor(() => expect(screen.queryByLabelText('Email')).toBeNull())
     expect(await screen.findByTestId('home-screen')).toBeVisible()
     expect(h.authBodies).toHaveLength(0)
   } finally { await h.close() }
@@ -107,6 +111,7 @@ test('account fields have visible labels and hardware submit uses the same valid
     await fillRegister()
     await fireEvent(screen.getByLabelText('Confirm password'), 'submitEditing')
     expect(await screen.findByTestId('home-screen')).toBeVisible()
+    await waitFor(() => expect(screen.queryByLabelText('Email')).toBeNull())
     expect(h.authBodies).toHaveLength(1)
     // Focus shows the field-coloured ring.
   } finally { await h.close() }
@@ -153,5 +158,36 @@ test('help, privacy and support pages keep their copy', async () => {
     await userEvent.press(screen.getByRole('button', { name: 'Support' }))
     expect(await screen.findByText('Help and support')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Contact support' })).toBeVisible()
+  } finally { await h.close() }
+})
+
+test('the delete screen asks for a password unless the player is known to be a guest', async () => {
+  const snapshot = { identity: null }, runtime = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
+  const services = { runtime } as unknown as Services
+  await render(<DeleteScreen services={services} onBack={jest.fn()} />)
+  expect(screen.getByLabelText('Current password for deletion')).toBeVisible()
+})
+
+test('account info rows show a focus ring', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await fireEvent(screen.getByRole('button', { name: 'Privacy' }), 'focus')
+    expect(screen.getByRole('button', { name: 'Privacy' })).toHaveStyle({ outlineWidth: 3 })
+  } finally { await h.close() }
+})
+
+test('the delete screen asks for a password unless the player is known to be a guest', async () => {
+  const snapshot = { identity: null }, runtime = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
+  await render(<DeleteScreen services={{ runtime } as unknown as Services} onBack={jest.fn()} />)
+  expect(screen.getByLabelText('Current password for deletion')).toBeVisible()
+})
+
+test('account info rows show a focus ring', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await fireEvent(screen.getByRole('button', { name: 'Privacy' }), 'focus')
+    expect(screen.getByRole('button', { name: 'Privacy' })).toHaveStyle({ outlineWidth: 3 })
   } finally { await h.close() }
 })

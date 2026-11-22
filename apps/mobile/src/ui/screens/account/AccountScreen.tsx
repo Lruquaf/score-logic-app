@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react'
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { Alert, Platform, ScrollView, StyleSheet, View } from 'react-native'
 import app from '../../../../package.json'
-import { Button, Card, Icon, Txt, gradientBg, type IconName } from '../../kit/index.ts'
+import { Button, Card, Icon, PressRow, Txt, gradientBg, type IconName } from '../../kit/index.ts'
 import type { Services } from '../../services.ts'
 import { color, radius, space } from '../../theme/tokens.ts'
 import { ScreenHeader } from '../ScreenHeader.tsx'
@@ -50,11 +50,11 @@ export function AccountScreen({ services, onBack, onLogin, onRegister, onDelete,
         <Txt variant="label" color={color.muted} style={styles.label}>Help & info</Txt>
         <Card style={styles.list}>
           {rows.map(row => (
-            <Pressable key={row.kind} accessibilityRole="button" accessibilityLabel={row.label} onPress={() => onInfo(row.kind)} style={[styles.listRow, styles.divider]}>
+            <PressRow key={row.kind} label={row.label} onPress={() => onInfo(row.kind)} style={[styles.listRow, styles.divider]}>
               <View style={styles.icon}><Icon name={row.icon} size={17} color={color.forest} /></View>
               <Txt variant="cardTitle" weight={600} style={styles.flex}>{row.label}</Txt>
               <Icon name="chevron" size={16} color={color.faintSoft} />
-            </Pressable>
+            </PressRow>
           ))}
           <View accessible accessibilityLabel={`Version ${app.version}`} style={styles.listRow}>
             <View style={styles.icon}><Icon name="star" size={17} color={color.forest} /></View>

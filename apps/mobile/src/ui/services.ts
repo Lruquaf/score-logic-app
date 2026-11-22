@@ -8,7 +8,7 @@ export interface Services {
   lifecycle: LifecycleCoordinator
   config: {
     apiOrigin: string; webOrigin: string; scheme: string; supportUrl?: string; crashReporting?: boolean; buildId?: string
-    /** Design studio only: open a game sheet or run Check once when the board first shows. */
-    design?: { sheet?: 'hint' | 'more' | 'reveal'; check?: boolean; notes?: boolean; analyze?: boolean; pack?: 'BEGINNER' | 'EASY' | 'MEDIUM' | 'HARD' | 'EXPERT'; route?: 'Account' | 'Login' | 'Register' | 'Delete' | 'Help' }
+    /** Design studio only: open a game sheet or run Check once when the board first shows; `offline` pins the offline state against the web network probe. */
+    design?: { offline?: boolean; sheet?: 'hint' | 'more' | 'reveal'; check?: boolean; notes?: boolean; analyze?: boolean; pack?: 'BEGINNER' | 'EASY' | 'MEDIUM' | 'HARD' | 'EXPERT'; route?: 'Account' | 'Login' | 'Register' | 'Delete' | 'Help' }
   }
 }

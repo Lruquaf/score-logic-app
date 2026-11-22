@@ -12,6 +12,8 @@ import { useTopInset } from '../../topInset.tsx'
 import { usePlayerResource } from '../../usePlayerResource.ts'
 import { packName } from '../home/PackRow.tsx'
 import { LevelGrid } from './LevelGrid.tsx'
+import { LevelGridSkeleton } from '../states/LoadingSkeletons.tsx'
+import { SectionError } from '../states/SectionError.tsx'
 
 const blurb: Record<CampaignPack, string> = {
   BEGINNER: 'Scorelines with extra help', EASY: 'Fewer givens, same scorelines', MEDIUM: 'Where deduction gets real', HARD: 'Tight tables, little help', EXPERT: 'The toughest tables',
@@ -48,8 +50,8 @@ export function PackScreen({ services, pack, onBack, onGame }: { services: Servi
         ]} />
         {levels.length
           ? <LevelGrid levels={levels} states={states} onOpen={item => onGame(item.id)} onLocked={locked} />
-          : <Txt variant="body" color={color.muted} accessibilityRole={campaign.error ? 'alert' : undefined}>{campaign.error ? 'Levels could not be loaded. Check your connection and try again.' : campaign.loading ? 'Loading levels…' : 'These levels are temporarily unavailable.'}</Txt>}
-        {campaign.error && !levels.length ? <Button title="Try again" variant="light" onPress={campaign.refresh} /> : null}
+          : campaign.error ? <SectionError message="Levels did not load." hint="Check your connection." onRetry={campaign.refresh} />
+          : campaign.loading ? <LevelGridSkeleton /> : <Txt variant="body" color={color.muted}>These levels are temporarily unavailable.</Txt>}
         <View style={styles.legend} accessible={false} importantForAccessibility="no-hide-descendants">
           <Txt variant="body" color={color.muted}>■ Solved</Txt><Txt variant="body" color={color.muted}>□ Next</Txt><Txt variant="body" color={color.faintSoft}>■ Locked</Txt>
         </View>

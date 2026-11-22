@@ -1,6 +1,6 @@
 import React from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import { Icon, ProgressBar, Txt } from '../../kit/index.ts'
+import { StyleSheet, View } from 'react-native'
+import { Icon, PressRow, ProgressBar, Txt } from '../../kit/index.ts'
 import { color, space } from '../../theme/tokens.ts'
 
 export const packBadge = { BEGINNER: 'BEG', EASY: 'EASY', MEDIUM: 'MED', HARD: 'HARD', EXPERT: 'EXP' } as const
@@ -10,7 +10,7 @@ export const packName = (pack: string) => `${pack.charAt(0)}${pack.slice(1).toLo
 export function PackRow({ pack, solved, onPress, last }: { pack: keyof typeof packBadge; solved: number | null; onPress: () => void; last: boolean }) {
   const name = packName(pack)
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={solved === null ? `${name} pack` : `${name} pack, ${solved} of 30 solved`} onPress={onPress} style={[styles.row, !last && styles.divider]}>
+    <PressRow label={solved === null ? `${name} pack` : `${name} pack, ${solved} of 30 solved`} onPress={onPress} style={[styles.row, !last && styles.divider]}>
       <View style={styles.badge}><Txt variant="label" color={color.forest} maxFontSizeMultiplier={1.2}>{packBadge[pack]}</Txt></View>
       <View style={styles.middle}>
         <Txt variant="cardTitle" numberOfLines={1}>{name}</Txt>
@@ -18,7 +18,7 @@ export function PackRow({ pack, solved, onPress, last }: { pack: keyof typeof pa
       </View>
       <Txt variant="body" weight={700} color={color.muted} style={styles.count}>{`${solved ?? '–'}/30`}</Txt>
       <Icon name="chevron" size={16} color={color.faintSoft} />
-    </Pressable>
+    </PressRow>
   )
 }
 

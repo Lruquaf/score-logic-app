@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { useReducedMotion } from '../motion/useReducedMotion.ts'
 import { color, motion, radius, space } from '../theme/tokens.ts'
+import { focusNode } from './focus.ts'
 import { Txt } from './Text.tsx'
 
 const DISMISS_VELOCITY = 800
@@ -65,6 +67,7 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
   const reduced = useReducedMotion()
   const scope = useContext(ScopeContext)
   const { height: windowHeight } = useWindowDimensions()
+  const insets = useSafeAreaInsets()
   const [mounted, setMounted] = useState(false)
   const headingRef = useRef<Text_ | null>(null)
   const wasVisible = useRef(false)
@@ -144,7 +147,9 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
         <Animated.View style={[styles.sheet, sheetStyle]} onLayout={e => { sheetHeight.set(e.nativeEvent.layout.height) }}>
           <View style={styles.handle} />
           <Txt ref={headingRef} variant="title" accessibilityRole="header" style={styles.title}>{title}</Txt>
-          {children}
+          <ScrollView testID={testID ? `${testID}-scroll` : 'sheet-scroll'} style={styles.scroll} contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, space(6)) }]} showsVerticalScrollIndicator={false} bounces={false} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
         </Animated.View>
       </GestureDetector>
     </GestureHandlerRootView>
@@ -153,29 +158,16 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
 
 type Text_ = React.ComponentRef<typeof Txt>
 
-/** Screen reader focus on native; DOM focus on web, where findNodeHandle is unsupported and throws. */
-function focusNode(node: unknown) {
-  if (!node) return
-  const dom = () => {
-    const element = node as { getAttribute?(name: string): string | null; setAttribute?(name: string, value: string): void; focus?(): void }
-    if (element.getAttribute?.('tabindex') == null) element.setAttribute?.('tabindex', '-1')
-    element.focus?.()
-  }
-  if (Platform.OS === 'web') { dom(); return }
-  try {
-    const handle = findNodeHandle(node as Parameters<typeof findNodeHandle>[0])
-    if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
-  } catch { dom() }
-}
-
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   overlay: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', zIndex: 20 },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(11,36,25,0.45)' },
   sheet: {
     backgroundColor: color.card, borderTopLeftRadius: radius.sheet, borderTopRightRadius: radius.sheet,
-    paddingHorizontal: space(4), paddingBottom: space(6), paddingTop: space(2), maxHeight: '85%',
+    paddingHorizontal: space(4), paddingTop: space(2), maxHeight: '85%',
   },
   handle: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2, backgroundColor: color.cellLine, marginBottom: space(3) },
   title: { marginBottom: space(3) },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { flexGrow: 0 },
 })

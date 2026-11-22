@@ -177,5 +177,5 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     await ports.store.saveDraft({ owner: user.user.id, puzzleId: item.id, attemptId: current.progress.currentAttempt!.id, revision: current.progress.revision, snapshot, dirty: false })
   }
   const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : screen === 'Pack' ? { pack: 'BEGINNER' as const } : accountRoutes[screen] ? { route: accountRoutes[screen] } : undefined
-  return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design } }
+  return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design: state === 'offline' ? { ...design, offline: true } : design } }
 }

@@ -1,6 +1,7 @@
 export { Txt, type TextVariant, type TxtProps } from './Text.tsx'
 export { Icon, iconNames, type IconName } from './Icon.tsx'
 export { Press3D, type Press3DProps, type PressVariant } from './Press3D.tsx'
+export { PressRow } from './PressRow.tsx'
 export { Button, IconButton } from './Button.tsx'
 export { Card, ScoreboardStrip, ProgressBar, Ring, gradientBg } from './Surfaces.tsx'
 export { Sheet, SheetScope, type SheetProps } from './Sheet.tsx'

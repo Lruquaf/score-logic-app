@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font'
 import { AppRoot } from './ui/navigation/RootStack'
 import { Placeholder } from './ui/screens/Placeholder'
 import { FullScreenState } from './ui/screens/states/FullScreenState'
+import { UpdateRequired } from './ui/screens/states/UpdateRequired'
 import { fontMap } from './ui/theme/fonts'
 import { createStudioServices, gameScreens, studioScreens, studioStates, type StudioScreen, type StudioState } from './design/fixtures'
 import type { Services } from './ui/services'
@@ -32,10 +33,11 @@ function Canvas() {
     return () => { active = false; current?.controller.dispose() }
   }, [])
   if (error || fontError) return <div role="alert">Studio could not load: {error ?? fontError?.message}</div>
-  if (!services || !fontsLoaded) return <FullScreenState icon="timer" title="Preparing the design canvas" pendingLabel="Preparing the design canvas" actions={[]} />
-  return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}>
+  const metrics = { frame: { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }
+  if (!services || !fontsLoaded) return <SafeAreaProvider initialMetrics={metrics}><FullScreenState icon="timer" title="Preparing the design canvas" pendingLabel="Preparing the design canvas" actions={[]} /></SafeAreaProvider>
+  return <SafeAreaProvider initialMetrics={metrics}>
     {stateParam === 'update-required'
-      ? <FullScreenState icon="store" title="Update ScoreLogic" body="Your progress is safe. Update the app to keep playing." actions={[{ title: 'Open store', variant: 'primary', onPress: () => undefined }]} />
+      ? <UpdateRequired storeUrl="https://design.scorelogic.invalid/store" />
       : throughShell(screenParam, stateParam) ? <AppRoot services={services} /> : <Placeholder title={screenParam} />}
   </SafeAreaProvider>
 }
