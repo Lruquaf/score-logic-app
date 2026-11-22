@@ -54,6 +54,9 @@ export class PuzzleController {
   private listeners = new Set<() => void>()
   private writes: Promise<unknown> = Promise.resolve()
   private operation = false
+  /** Resolves when the current perform()/retryPending() settles; official commands wait on it behind a progress save. */
+  private settled: Promise<void> | null = null
+  private settle: (() => void) | null = null
   private online = true
   private active = true
   private disposed = false
@@ -323,7 +326,20 @@ export class PuzzleController {
     return this.perform('reveal', () => { const draft = this.state.draft!; return { attemptId: draft.attemptId, currentInputs: draft.snapshot.inputs, notes: draft.snapshot.notes, elapsedTimeSec: this.elapsed() } })
   }
   async replay() { if (this.editsLocked) throw new Error('Wait for the session change.'); return this.perform('attempt', () => ({ kind: 'REPLAY', forceNew: true })) }
+  /** Marks the start of an operation; `finish()` in its finally releases anyone waiting on `settled`. */
+  private begin() {
+    this.operation = true
+    this.settled = new Promise<void>(resolve => { this.settle = resolve })
+  }
+  private finish() {
+    this.operation = false
+    const settle = this.settle
+    this.settled = this.settle = null
+    settle?.()
+  }
   private async perform(type: CommandType, payload: (id: string) => Record<string, unknown>) {
+    // An official command waits for a background progress save instead of failing, then re-checks every guard.
+    while (type !== 'progress' && this.operation && this.state.pendingType === 'progress' && this.settled) await this.settled
     if (this.editsLocked && type !== 'progress' && type !== 'attempt') throw new Error('Wait for the session change.')
     if (this.state.loading) throw new ApiError(409, 'BOARD_LOADING', 'Wait for the board to finish loading.')
     // This synchronous latch closes the event-loop gap before SQLite/React update.
@@ -332,13 +348,19 @@ export class PuzzleController {
     const { identity, draft, data } = this.state
     if (!identity || !draft || !data || this.state.offline) throw new ApiError(0, 'OFFLINE', 'Connect to continue. Your local draft is preserved.')
     if (type !== 'attempt' && terminal(data.data.progress)) throw new ApiError(409, 'ATTEMPT_FINISHED', 'This attempt has ended. Start a new attempt to play again.')
-    this.operation = true
+    this.begin()
     if (type !== 'progress') { this.analysisTicket++; this.publish({ analyzing: false, analysisError: null, ...(type === 'attempt' || type === 'reveal' ? { analysis: null } : {}) }) }
     clearTimeout(this.saveTimer)
     this.publish({ busy: type, pending: true, pendingType: type, error: null })
     let pending: PendingCommand | null = null
     try {
       await this.writes
+      if (type === 'progress') {
+        // Typing during the save queues more local writes; wait for them rather than failing the background save.
+        for (let tries = 0; !this.state.localSaved && tries < 3; tries++) await this.writes
+        // Still not on the device: skip this save quietly; finally reschedules it (a failed device save reports itself).
+        if (!this.state.localSaved) { this.publish({ pending: false, pendingType: null }); return }
+      }
       if (!this.state.localSaved) throw new Error('Save this draft on the device before sending an operation.')
       const commandId = this.random.uuid()
       pending = { owner: identity.id, puzzleId: draft.puzzleId, body: { commandId, type, baseRevision: this.state.draft!.revision, payload: payload(commandId) } }
@@ -348,17 +370,16 @@ export class PuzzleController {
       await this.failed(error, pending)
       throw error
     } finally {
-      this.operation = false
       this.publish({ busy: null })
       if (!this.state.pending && this.state.draft?.dirty) this.scheduleSync()
-      if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; void this.load(target) }
-      else this.requestAnalysis()
+      if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; this.finish(); void this.load(target) }
+      else { this.finish(); this.requestAnalysis() }
     }
   }
   async retryPending() {
     if (this.operation || this.state.loading || !this.state.identity || !this.state.draft) return
     // Acquire before the first SQLite await, just as perform() does.
-    this.operation = true
+    this.begin()
     const owner = this.state.identity.id
     const puzzleId = this.state.draft.puzzleId
     let pending: PendingCommand | null = null
@@ -374,7 +395,7 @@ export class PuzzleController {
       else this.publish({ error: error instanceof Error ? error.message : 'Could not read the pending operation.' })
       throw error
     }
-    finally { this.operation = false; this.publish({ busy: null }); if (!this.state.pending && this.state.draft?.dirty) this.scheduleSync(); if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; void this.load(target) } else this.requestAnalysis() }
+    finally { this.publish({ busy: null }); if (!this.state.pending && this.state.draft?.dirty) this.scheduleSync(); if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; this.finish(); void this.load(target) } else { this.finish(); this.requestAnalysis() } }
   }
   private async sendPending(pending: PendingCommand, reconcile: boolean) {
     if ((await this.client.ensureSession()).user.id !== pending.owner) throw new ApiError(0, 'OWNER_CHANGED', 'Identity changed. The original operation is preserved for its owner.')

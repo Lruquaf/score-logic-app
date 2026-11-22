@@ -101,6 +101,25 @@ test('the keypad and cells stay enabled while the draft autosaves, and a digit t
   } finally { await h.close() }
 })
 
+test('Hint and Check stay enabled during an autosave, and Check sent meanwhile runs after it', async () => {
+  const h = await game()
+  try {
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
+    await userEvent.press(screen.getByRole('button', { name: '2' }))
+    const release = h.hold()
+    let saving!: Promise<unknown>
+    await act(async () => { saving = h.services.controller.sync() })
+    expect(h.services.controller.getSnapshot().busy).toBe('progress')
+    expect(screen.getByRole('button', { name: 'Hint' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Check' })).toBeEnabled()
+    await userEvent.press(screen.getByRole('button', { name: 'Check' }))
+    await act(async () => { release(); await saving })
+    await waitFor(() => expect(h.commands).toEqual(['progress', 'submit']))
+    await waitFor(() => expect(h.services.controller.getSnapshot().pending).toBe(false))
+    expect(h.services.controller.getSnapshot().error).toBeNull()
+  } finally { await h.close() }
+})
+
 test('backspace clears the active cell; given cells cannot be activated', async () => {
   const h = await game()
   try {

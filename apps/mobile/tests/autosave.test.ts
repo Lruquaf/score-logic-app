@@ -139,15 +139,11 @@ test('a 409 during a background progress save still locks editing', async () => 
   } finally { h.controller.dispose() }
 })
 
-test('official commands still wait for an in-flight progress save and still lock editing themselves', async () => {
+test('official commands still lock editing while they are pending', async () => {
   const h = await harness()
   try {
     h.controller.setScore('m1', 'home', '3')
-    const held = h.hold()
-    const saving = h.controller.sync()
-    await held.arrived
-    await assert.rejects(h.controller.hint(), /pending/)
-    held.release(); await saving
+    await h.controller.sync()
     assert.equal(h.requests.length, 1)
     const hint = h.controller.hint()
     assert.equal(h.controller.getSnapshot().pendingType, 'hint')
@@ -155,5 +151,41 @@ test('official commands still wait for an in-flight progress save and still lock
     assert.equal(h.controller.clearSideNote('m2', 'home'), false)
     await hint
     assert.deepEqual(h.requests.map(request => request.type), ['progress', 'hint'])
+  } finally { h.controller.dispose() }
+})
+
+test('an official command sent during an in-flight progress save waits for it, then runs', async () => {
+  const h = await harness()
+  try {
+    h.controller.setScore('m1', 'home', '3')
+    const held = h.hold()
+    const saving = h.controller.sync()
+    await held.arrived
+    const hint = h.controller.hint()
+    const second = h.controller.submit()
+    held.release()
+    await saving; await hint
+    await assert.rejects(second, /pending/)
+    assert.deepEqual(h.requests.map(request => request.type), ['progress', 'hint'])
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.hintsUsed, 1)
+    assert.equal(h.controller.getSnapshot().error, null)
+  } finally { h.controller.dispose() }
+})
+
+test('typing while an autosave waits for local writes neither fails the save nor shows an error', async () => {
+  const h = await harness()
+  try {
+    h.controller.setScore('m1', 'home', '3')
+    const saving = h.controller.sync()
+    assert.equal(h.controller.setScore('m1', 'away', '4'), true)
+    await saving
+    let state = h.controller.getSnapshot()
+    assert.equal(state.error, null)
+    assert.equal(state.pending, false)
+    assert.equal(state.draft!.snapshot.inputs.m1.away, 4)
+    if (state.draft!.dirty) await h.controller.sync()
+    state = h.controller.getSnapshot()
+    assert.equal(state.draft!.dirty, false)
+    assert.equal(inputs(h.progressRequests().at(-1)!).m1.away, 4)
   } finally { h.controller.dispose() }
 })

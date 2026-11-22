@@ -43,7 +43,8 @@ export function gameTitle(puzzle: Puzzle) {
 /** Why official actions (Hint, Check, Reveal, Analyze, new attempt) are unavailable right now, or null. */
 export function officialReason(state: GameState, draft: Draft) {
   if (state.conflict) return 'Choose which board to keep first'
-  if (state.pending) return 'Waiting to confirm your last action'
+  // A background progress save in flight does not block (an official command waits for it); a stuck one does.
+  if (state.pending && !(state.pendingType === 'progress' && state.busy === 'progress' && !state.error)) return 'Waiting to confirm your last action'
   if (state.offline) return 'Connect to the internet to use this'
   if (state.loading || !draft.attemptId) return 'Starting your attempt…'
   return null
