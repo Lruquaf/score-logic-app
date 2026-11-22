@@ -3,12 +3,15 @@ import { nativeSessionDataSchema, puzzleCommandSchema, puzzleProgressStateSchema
 import { SessionClient } from '../core/session'
 import { PuzzleController } from '../core/controller'
 import { LifecycleCoordinator, MobileRuntime } from '../core/runtime'
+import { ApiError } from '../core/http'
 import { emptySnapshot } from '../core/puzzle'
 import type { Draft, DraftStore, Envelope, PendingCommand, Progress, SessionData, Vault } from '../core/types'
 import type { Services } from '../ui/services'
 
-export type StudioState = 'ready' | 'solved' | 'loading' | 'empty' | 'error' | 'offline'
-export type StudioScreen = 'Home' | 'Daily' | 'Campaign' | 'Stats' | 'Account' | 'Login' | 'Help'
+export const studioStates = ['ready', 'loading', 'offline', 'section-error', 'update-required', 'conflict', 'session-gate'] as const
+export type StudioState = typeof studioStates[number]
+export const studioScreens = ['Home', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'Help'] as const
+export type StudioScreen = typeof studioScreens[number]
 export const studioOrigin = 'https://design.scorelogic.invalid'
 export const exampleScores = [[2, 1], [1, 1], [0, 1], [3, 0], [2, 2], [0, 2]]
 const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
@@ -41,7 +44,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
   let user: SessionData = { user: { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
   await ports.vault.set('session', user)
-  await ports.vault.set('auth-return', { tab: ['Home', 'Daily', 'Campaign', 'Stats'].includes(screen) ? screen : 'Home' })
+  await ports.vault.set('auth-return', { tab: screen.startsWith('Stats') ? 'Stats' : 'Home' })
   const catalog = packs.flatMap((pack, index) => Array.from({ length: 30 }, (_, level) => ({ id: `ckscorepuzzlecamp${String(index * 30 + level + 1).padStart(9, '0')}`, contentKey: `campaign:${pack.toLowerCase()}:${level + 1}`, campaignPack: pack, campaignLevel: level + 1, campaignOrder: index * 30 + level + 1, difficulty: 'EASY' as const, effectiveDifficulty: 'EASY' as const, isUnlocked: level < (index === 0 ? 9 : 1) })))
   const boards = new Map<string, { puzzle: PuzzlePublic; progress: PuzzleProgressEnvelope }>(), receipts = new Map<string, unknown>()
   function board(id: string) {
@@ -50,7 +53,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     if (!boards.has(id)) {
       const snapshot = emptySnapshot(puzzle), startedAt = new Date(Date.now() - 96_000).toISOString()
       snapshot.startedAt = startedAt; snapshot.inputs.m1.home = 1
-      const solved = state === 'solved' || (item?.campaignPack === 'BEGINNER' && item.campaignLevel <= 8)
+      const solved = screen.startsWith('Solved') || (item?.campaignPack === 'BEGINNER' && item.campaignLevel <= 8)
       if (solved) for (const [i, match] of puzzle.matches.entries()) snapshot.inputs[match.id] = { home: exampleScores[i][0], away: exampleScores[i][1] }
       const attempt = { id: rng.uuid(), kind: 'STANDARD' as const, status: solved ? 'SOLVED' as const : 'ACTIVE' as const, startedAt, completedAt: solved ? new Date().toISOString() : null, elapsedTimeSec: 96, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: solved ? 1 : 0 }
       boards.set(id, { puzzle, progress: { puzzleId: id, revision: 1, status: solved ? 'COMPLETED' : 'IN_PROGRESS', attempts: 1, hintsUsed: 0, hintTypes: [], answerRevealed: false, answerRevealedAt: null, timeTakenSec: solved ? 96 : null, completedAt: attempt.completedAt, currentState: snapshot, currentAttempt: attempt, firstAttempt: solved ? copy(attempt) : null, bestAttempt: solved ? copy(attempt) : null } as PuzzleProgressEnvelope })
@@ -63,18 +66,18 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     const path = new URL(url).pathname.replace('/api/v1', '')
     if (offline) throw new Error('Simulated API offline')
     if (state === 'loading') return new Promise<Response>(() => undefined)
-    if (state === 'error') return response({ error: { code: 'MAINTENANCE', message: 'Design example: service unavailable. Your draft is safe.' } }, 503)
+    if (state === 'section-error') return response({ error: { code: 'MAINTENANCE', message: 'Design example: service unavailable. Your draft is safe.' } }, 503)
     if (path.startsWith('/auth/')) { user = { ...user, user: { id: path.endsWith('guest') ? 'studio-guest' : 'studio-account', email: path.endsWith('guest') ? null : 'player@example.invalid', isAnonymous: path.endsWith('guest') } }; return response(wrap(user)) }
     if (path === '/account/delete') return response(wrap({ deleted: true }))
     if (path === '/puzzles/campaign') {
-      const progress = state === 'empty' ? [] : catalog.filter(item => item.campaignPack === 'BEGINNER' && item.campaignLevel <= 8).map(item => {
+      const progress = catalog.filter(item => item.campaignPack === 'BEGINNER' && item.campaignLevel <= 8).map(item => {
         const g = board(item.id).progress
         return { puzzleId: item.id, status: g.status, attempts: g.attempts, hintsUsed: g.hintsUsed, answerRevealed: g.answerRevealed, answerRevealedAt: g.answerRevealedAt, timeTakenSec: g.timeTakenSec, completedAt: g.completedAt, updatedAt: g.completedAt!, puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: item.difficulty, dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel } }
       })
-      return response(wrap({ puzzles: state === 'empty' ? [] : catalog, progress }))
+      return response(wrap({ puzzles: catalog, progress }))
     }
-    if (path === '/user/stats') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, stats: state === 'empty' ? null : { totalSolved: 28, successfulAttempts: 31, totalAttempts: 42, firstTrySolves: 16, assistedSolves: 12, answerReveals: 2, perfectSolves: 16, totalTimeSec: 6720, bestDurationSec: 96, solvedEasy: 16, solvedMedium: 9, solvedHard: 3, currentStreak: 4, bestStreak: 7, avgTimeSec: 240 } }))
-    if (path === '/user/progress') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, progress: { totalStarted: state === 'empty' ? 0 : 3, totalCompleted: 0, byStatus: { IN_PROGRESS: state === 'empty' ? 0 : 3, COMPLETED: 0, ABANDONED: 0 }, entries: [], pageInfo: { limit: 6, hasMore: false, nextCursor: null } } }))
+    if (path === '/user/stats') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, stats: screen === 'Stats empty' ? null : { totalSolved: 28, successfulAttempts: 31, totalAttempts: 42, firstTrySolves: 16, assistedSolves: 12, answerReveals: 2, perfectSolves: 16, totalTimeSec: 6720, bestDurationSec: 96, solvedEasy: 16, solvedMedium: 9, solvedHard: 3, currentStreak: 4, bestStreak: 7, avgTimeSec: 240 } }))
+    if (path === '/user/progress') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, progress: { totalStarted: screen === 'Stats empty' ? 0 : 3, totalCompleted: 0, byStatus: { IN_PROGRESS: screen === 'Stats empty' ? 0 : 3, COMPLETED: 0, ABANDONED: 0 }, entries: [], pageInfo: { limit: 6, hasMore: false, nextCursor: null } } }))
     const id = path === '/puzzles/daily' ? examplePuzzle().id : path.split('/')[2], current = board(id)
     if (path.includes('/commands/')) return receipts.has(path.split('/').at(-1)!) ? response(wrap(receipts.get(path.split('/').at(-1)!))) : response({ error: { code: 'NOT_FOUND', message: 'No receipt.' } }, 404)
     if (path.endsWith('/analyze')) {
@@ -114,6 +117,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
   })
   const controller = new PuzzleController(client, ports.store, rng), runtime = new MobileRuntime(client, ports.store, controller)
   await runtime.start()
+  if (state === 'session-gate') runtime.report(new ApiError(401, 'UNAUTHORIZED', 'Design example: your session expired.'))
   if (state === 'offline') { await controller.load('daily'); await runtime.resource('/puzzles/daily', { parse: value => value }); offline = true; runtime.setOnline(false) }
   return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures' } }
 }

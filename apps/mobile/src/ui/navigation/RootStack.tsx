@@ -1,0 +1,131 @@
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { AppState, BackHandler, StyleSheet, View } from 'react-native'
+import * as Linking from 'expo-linking'
+import { useNetworkState } from 'expo-network'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { NavigationContainer, createNavigationContainerRef, useFocusEffect } from '@react-navigation/native'
+import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack'
+import type { PuzzlePublic } from '@scorelogic/contracts'
+import type { NavigationIntent } from '../../core/player.ts'
+import { IncomingLinks } from '../../core/links.ts'
+import type { Services } from '../services.ts'
+import { ToastProvider, Txt } from '../kit/index.ts'
+import { useReducedMotion } from '../motion/useReducedMotion.ts'
+import { color, space } from '../theme/tokens.ts'
+import { HomePlaceholder, Placeholder } from '../screens/Placeholder.tsx'
+import { FullScreenState } from '../screens/states/FullScreenState.tsx'
+import { OfflineStrip } from '../screens/states/OfflineStrip.tsx'
+import { SessionGate } from '../screens/states/SessionGate.tsx'
+import { routeForIntent } from './intent.ts'
+
+export type CampaignPack = NonNullable<PuzzlePublic['campaignPack']>
+export type RootParams = {
+  Home: undefined; Pack: { pack: CampaignPack }; Game: { target: string }; Solved: { puzzleId: string }; Stats: undefined
+  Account: undefined; Login: undefined; Register: undefined; Delete: undefined; Help: undefined; Privacy: undefined; Support: undefined
+}
+const Stack = createNativeStackNavigator<RootParams>()
+
+/** Loads the target through the lifecycle coordinator. The real board replaces the placeholder in a later task. */
+function GameRoute({ services, target }: { services: Services; target: string }) {
+  useFocusEffect(useCallback(() => services.lifecycle.focus(target), [services.lifecycle, target]))
+  return <Placeholder title="Game" />
+}
+
+export function AppRoot({ services }: { services: Services }) {
+  const reducedMotion = useReducedMotion()
+  const state = useSyncExternalStore(services.runtime.subscribe, services.runtime.getSnapshot)
+  const game = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
+  const [navigation] = useState(() => createNavigationContainerRef<RootParams>())
+  const [incomingLinks] = useState(() => new IncomingLinks(services.config.webOrigin, services.config.scheme))
+  const lastIntent = useRef<NavigationIntent>({ tab: 'Home' })
+  const network = useNetworkState()
+  useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => services.runtime.getSnapshot().transition); return () => sub.remove() }, [services])
+  useEffect(() => {
+    const online = network.isConnected !== false && network.isInternetReachable !== false
+    services.runtime.setOnline(online)
+    void services.lifecycle.connectivity(online)
+  }, [services, network.isConnected, network.isInternetReachable])
+  useEffect(() => {
+    const memory = AppState.addEventListener('memoryWarning', () => { void services.controller.onMemoryWarning().catch(error => services.runtime.report(error)) })
+    const listener = AppState.addEventListener('change', next => { void services.lifecycle.activity(next === 'active').catch(error => services.runtime.report(error)) })
+    const poll = setInterval(() => { void services.lifecycle.refresh() }, 60_000)
+    return () => { listener.remove(); memory.remove(); clearInterval(poll); services.lifecycle.focus(null) }
+  }, [services])
+  useEffect(() => { if (game.failure) services.runtime.report(game.failure); else if (game.data && !game.offline && !game.error) services.runtime.clearTransient() }, [services, game.failure, game.data, game.offline, game.error])
+  const dispatchLink = useCallback(() => {
+    const current = services.runtime.getSnapshot()
+    const target = incomingLinks.take(current.phase === 'ready' && !current.transition && navigation.isReady())
+    if (target) navigation.navigate('Game', { target })
+  }, [services, incomingLinks, navigation])
+  useEffect(() => {
+    const initialTicket = incomingLinks.initialTicket()
+    const listener = Linking.addEventListener('url', ({ url }) => { if (incomingLinks.receive(url)) dispatchLink() })
+    let active = true
+    void Linking.getInitialURL().then(url => { if (active && incomingLinks.receiveInitial(url, initialTicket)) dispatchLink() }).catch(() => undefined)
+    return () => { active = false; listener.remove() }
+  }, [incomingLinks, dispatchLink])
+  useEffect(() => { dispatchLink() }, [state.phase, state.transition, state.ownerEpoch, dispatchLink])
+  const openGame = useCallback((target: string) => { navigation.navigate('Game', { target }) }, [navigation])
+  function resetTo(intent: NavigationIntent) {
+    const route = routeForIntent(intent)
+    navigation.reset({ index: route.name === 'Home' ? 0 : 1, routes: route.name === 'Home' ? [{ name: 'Home' }] : [{ name: 'Home' }, route] })
+  }
+  function resumeIntent() {
+    const intent = services.runtime.consumeResume()
+    const target = incomingLinks.take(services.runtime.getSnapshot().phase === 'ready' && !services.runtime.getSnapshot().transition)
+    if (target) { resetTo({ target }); return }
+    if (intent) resetTo(intent)
+  }
+  // Wired to the Login and Register screens when they replace their placeholders.
+  function continueGuest() { resetTo(lastIntent.current) }
+  void continueGuest
+  function rememberRoute() {
+    const route = navigation.getCurrentRoute()
+    if (route?.name === 'Game' && route.params && 'target' in route.params && typeof route.params.target === 'string') lastIntent.current = { target: route.params.target }
+    else if (route?.name === 'Home' || route?.name === 'Stats') lastIntent.current = { tab: route.name }
+    services.runtime.rememberIntent(lastIntent.current)
+  }
+  const restart = () => { void services.runtime.start() }
+  if (state.phase === 'hydrating') return <Providers><FullScreenState icon="timer" title="Opening ScoreLogic" pendingLabel="Restoring your session and saved data" actions={[]} /></Providers>
+  if (state.phase === 'deleted') return <Providers><FullScreenState icon="delete" title="Your data has been deleted" body={state.message ?? 'This player’s active service data and local saved data have been removed. Starting again creates a separate guest.'} actions={[{ title: 'Start a new guest', variant: 'primary', disabled: state.transition, onPress: () => { void services.runtime.startNewGuest().catch(reason => services.runtime.report(reason)) } }]} /></Providers>
+  if (state.phase === 'blocked') return <Providers>{state.issue === 'session' ? <SessionGate runtime={services.runtime} state={state} /> : <BlockedState issue={state.issue} message={state.message} retry={restart} />}</Providers>
+  return (
+    <Providers>
+      {!state.online && <OfflineStrip kind="offline" />}
+      {state.issue === 'maintenance' && <OfflineStrip kind="maintenance" />}
+      <View style={styles.flex} pointerEvents={state.transition ? 'none' : 'auto'}>
+        <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={resumeIntent} onStateChange={rememberRoute}>
+          <Stack.Navigator screenOptions={{ headerShown: false, animation: reducedMotion ? 'fade' : 'default', gestureEnabled: !state.transition, contentStyle: { backgroundColor: color.paper } }}>
+            <Stack.Screen name="Home">{() => <HomePlaceholder onStats={() => navigation.navigate('Stats')} onAccount={() => navigation.navigate('Account')} onGame={openGame} />}</Stack.Screen>
+            <Stack.Screen name="Pack">{() => <Placeholder title="Pack" />}</Stack.Screen>
+            <Stack.Screen name="Game">{({ route }: NativeStackScreenProps<RootParams, 'Game'>) => <GameRoute services={services} target={route.params.target} />}</Stack.Screen>
+            <Stack.Screen name="Solved">{() => <Placeholder title="Solved" />}</Stack.Screen>
+            <Stack.Screen name="Stats">{() => <Placeholder title="Stats" />}</Stack.Screen>
+            <Stack.Screen name="Account">{() => <Placeholder title="Account" />}</Stack.Screen>
+            <Stack.Screen name="Login">{() => <Placeholder title="Login" />}</Stack.Screen>
+            <Stack.Screen name="Register">{() => <Placeholder title="Register" />}</Stack.Screen>
+            <Stack.Screen name="Delete">{() => <Placeholder title="Delete" />}</Stack.Screen>
+            <Stack.Screen name="Help">{() => <Placeholder title="Help" />}</Stack.Screen>
+            <Stack.Screen name="Privacy">{() => <Placeholder title="Privacy" />}</Stack.Screen>
+            <Stack.Screen name="Support">{() => <Placeholder title="Support" />}</Stack.Screen>
+          </Stack.Navigator>
+        </NavigationContainer>
+      </View>
+      {state.transition && <View accessibilityRole="alert" style={styles.transition}><Txt variant="body" weight={600} color={color.card}>Confirming your account action…</Txt></View>}
+    </Providers>
+  )
+}
+
+const titles = { offline: 'You are offline', session: 'Restore your session', maintenance: 'The service is temporarily unavailable', storage: 'Your saved data needs attention', request: 'Could not continue' } as const
+function BlockedState({ issue, message, retry }: { issue: keyof typeof titles | null; message: string | null; retry: () => void }) {
+  return <FullScreenState icon={issue === 'storage' ? 'lock' : 'offline'} title={titles[issue ?? 'request']} body={message ?? 'Reconnect and try again. Your saved data is preserved.'} actions={[{ title: 'Try again', variant: 'primary', onPress: retry }]} />
+}
+
+function Providers({ children }: { children: React.ReactNode }) {
+  return <GestureHandlerRootView style={styles.flex}><ToastProvider>{children}</ToastProvider></GestureHandlerRootView>
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  transition: { backgroundColor: color.forestDeeper, padding: space(3), alignItems: 'center' },
+})
