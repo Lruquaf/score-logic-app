@@ -20,6 +20,7 @@ import { InfoScreen } from '../screens/account/InfoScreen.tsx'
 import { HomeScreen } from '../screens/home/HomeScreen.tsx'
 import { PackScreen } from '../screens/pack/PackScreen.tsx'
 import { TopInsetConsumed } from '../topInset.tsx'
+import { useHiddenNavigationBar } from '../systemBars.ts'
 import { failureKind } from '../../core/runtime.ts'
 import { terminal } from '../../core/puzzle.ts'
 import { FullScreenState } from '../screens/states/FullScreenState.tsx'
@@ -84,6 +85,7 @@ function SolvedRoute({ services, puzzleId, onNext, onHome }: { services: Service
 
 export function AppRoot({ services }: { services: Services }) {
   const reducedMotion = useReducedMotion()
+  useHiddenNavigationBar()
   const state = useSyncExternalStore(services.runtime.subscribe, services.runtime.getSnapshot)
   const game = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
   const [navigation] = useState(() => createNavigationContainerRef<RootParams>())

@@ -4,7 +4,7 @@ import { buildSettings } from './build-config.cjs'
 
 const { release, preview, identifier, linkHost, scheme, buildNumber, crash } = buildSettings(process.env)
 
-const plugins: NonNullable<ExpoConfig['plugins']> = [['expo-secure-store', { configureAndroidBackup: true, faceIDPermission: false }], ['expo-sqlite', { enableFTS: false }], 'expo-dev-client', 'expo-font']
+const plugins: NonNullable<ExpoConfig['plugins']> = [['expo-secure-store', { configureAndroidBackup: true, faceIDPermission: false }], ['expo-sqlite', { enableFTS: false }], 'expo-dev-client', 'expo-font', ['expo-navigation-bar', { hidden: true }]]
 if (crash) plugins.push(['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT, useNativeInit: false }])
 
 const config: ExpoConfig = {
