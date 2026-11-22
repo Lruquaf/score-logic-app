@@ -24,7 +24,7 @@ export function dailyOutcome(progress: PuzzleData['progress']): 'solved' | 'reve
   return progress?.currentAttempt || progress?.answerRevealed ? 'revealed' : 'open'
 }
 
-export type ContinueTarget = { target: string; title: string; elapsedSec: number; filled: number; total: number; cells: (number | null)[] }
+export type ContinueTarget = { target: string; title: string; elapsedSec: number; filled: number; total: number }
 /**
  * The open board to resume: the most recently updated unfinished draft with at least one score the player typed.
  * `cached` holds the last known puzzle and progress per puzzle id (givens and terminal state are not stored on a draft).
@@ -50,7 +50,6 @@ export function continueTarget(drafts: Draft[], catalog: CatalogItem[], daily: P
       elapsedSec: snapshot.elapsedTimeSec ?? 0,
       filled: matches.filter(score => score.home != null && score.away != null).length,
       total: matches.length,
-      cells: cells.slice(0, 4),
     }
   }
   return null

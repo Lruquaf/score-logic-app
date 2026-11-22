@@ -28,11 +28,12 @@ export function ScoreboardStrip({ items, tone }: { items: { label: string; value
   )
 }
 
-export function ProgressBar({ value }: { value: number }) {
+/** `continue` draws a white fill on a deep green track for the Continue card's gradient. */
+export function ProgressBar({ value, tone = 'mint', testID }: { value: number; tone?: 'mint' | 'continue'; testID?: string }) {
   const pct = Math.round(Math.min(1, Math.max(0, value)) * 100)
   return (
-    <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}>
-      <View style={[styles.fill, { width: `${pct}%` }]} />
+    <View testID={testID} style={[styles.track, tone === 'continue' && styles.continueTrack]} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}>
+      <View style={[styles.fill, tone === 'continue' && styles.continueFill, { width: `${pct}%` }]} />
     </View>
   )
 }
@@ -63,5 +64,7 @@ const styles = StyleSheet.create({
   stat: { flex: 1, gap: 2 },
   track: { height: 8, borderRadius: 4, backgroundColor: color.mint, overflow: 'hidden' },
   fill: { height: 8, borderRadius: 4, backgroundColor: color.field },
+  continueTrack: { height: 6, borderRadius: 3, backgroundColor: color.fieldDeep },
+  continueFill: { height: 6, borderRadius: 3, backgroundColor: color.card },
   ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
 })

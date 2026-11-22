@@ -316,7 +316,7 @@ test('focus rings show on the home, level, more-sheet and analysis pressables', 
   const { AnalysisStatus } = require('../../src/ui/screens/game/AnalysisStatus')
   const { LevelGrid } = require('../../src/ui/screens/pack/LevelGrid')
   const progress = { status: 'COMPLETED', answerRevealed: false, timeTakenSec: 90, currentAttempt: { id: 'a', status: 'SOLVED', elapsedTimeSec: 90, hintsUsed: 0, kind: 'FIRST' } }
-  const daily = { puzzle: { dailyDate: '2026-11-21', effectiveDifficulty: 'BEGINNER', initialRevealedMatches: [] }, progress }
+  const daily = { puzzle: { dailyDate: '2026-11-21', effectiveDifficulty: 'BEGINNER', initialRevealedMatches: [], matches: [] }, progress }
   const item = { id: 'p1', campaignLevel: 2, campaignPack: 'BEGINNER' }
   await render(<>
     <DailyCard daily={daily} wide={false} onPlay={() => undefined} onOpenSolved={() => undefined} />

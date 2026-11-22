@@ -94,7 +94,7 @@ test('continueTarget picks the most recently updated open draft and describes it
   const older = draftFor('camp2', { m1: [1, 0] }, '2026-11-21T09:00:00.000Z')
   const newer = draftFor('camp3', { m1: [2, 1], m2: [0, null] }, '2026-11-21T10:00:00.000Z')
   const picked = continueTarget([older, newer], catalog, null, cache('camp2', 'camp3'))
-  assert.deepEqual(picked, { target: 'camp3', title: 'Beginner · Level 3', elapsedSec: 252, filled: 2, total: 6, cells: [2, 1, 0, null] })
+  assert.deepEqual(picked, { target: 'camp3', title: 'Beginner · Level 3', elapsedSec: 252, filled: 2, total: 6 })
 })
 
 test('continueTarget ignores given scores and can pick today\'s daily', () => {
@@ -102,7 +102,7 @@ test('continueTarget ignores given scores and can pick today\'s daily', () => {
   const onlyGiven = draftFor(daily.puzzle.id, { m0: [2, 0] }, '2026-11-21T10:00:00.000Z')
   assert.equal(continueTarget([onlyGiven], catalog, daily), null)
   const started = draftFor(daily.puzzle.id, { m0: [2, 0], m1: [1, 1] }, '2026-11-21T10:00:00.000Z')
-  assert.deepEqual(continueTarget([started], catalog, daily), { target: 'daily', title: 'Daily puzzle', elapsedSec: 252, filled: 2, total: 6, cells: [1, 1, null, null] })
+  assert.deepEqual(continueTarget([started], catalog, daily), { target: 'daily', title: 'Daily puzzle', elapsedSec: 252, filled: 2, total: 6 })
 })
 
 test('continueTarget does not count scores missing from a saved draft as filled', () => {

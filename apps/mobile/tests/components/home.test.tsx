@@ -124,7 +124,14 @@ test('with a draft, Continue and Daily sit side by side; without one, Daily is a
     expect(await screen.findByTestId('continue-card')).toBeVisible()
     expect(screen.getByTestId('daily-card')).toBeVisible()
     expect(screen.getByText(/Level 9/)).toBeVisible()
-    expect(screen.getByText('04:12 · 3 of 6')).toBeVisible()
+    expect(screen.getByText('04:12 · 3 of 6 matches')).toBeVisible()
+    const bar = within(screen.getByTestId('continue-card')).getByTestId('continue-progress')
+    expect(bar.props.accessibilityValue).toEqual({ min: 0, max: 100, now: 50 })
+    // The old four mini score boxes are gone from both cards.
+    expect(within(screen.getByTestId('continue-card')).queryByText('–')).toBeNull()
+    expect(within(screen.getByTestId('daily-card')).queryByText('–')).toBeNull()
+    expect(within(screen.getByTestId('daily-card')).getByText('Medium')).toBeVisible()
+    expect(within(screen.getByTestId('daily-card')).getByText('6 matches')).toBeVisible()
     await userEvent.press(screen.getByRole('button', { name: 'Resume' }))
     await waitFor(() => expect(withDraft.services.controller.target).toBe(withDraft.catalog[8].id))
   } finally { await withDraft.close() }
@@ -134,6 +141,7 @@ test('with a draft, Continue and Daily sit side by side; without one, Daily is a
     expect(screen.queryByTestId('continue-card')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Resume' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Play' })).toBeVisible()
+    expect(within(screen.getByTestId('daily-card')).getByText('6 matches')).toBeVisible()
   } finally { await without.close() }
 })
 

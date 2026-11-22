@@ -1,10 +1,9 @@
 import React from 'react'
 import { StyleSheet, View } from 'react-native'
-import { Button, Txt, gradientBg } from '../../kit/index.ts'
+import { Button, ProgressBar, Txt, gradientBg } from '../../kit/index.ts'
 import { duration } from '../../../core/player.ts'
 import type { ContinueTarget } from '../../../core/game-view.ts'
 import { color, radius, space } from '../../theme/tokens.ts'
-import { MiniCells } from './MiniCells.tsx'
 
 /** The half-finished board, in the lighter green of the scoreboard family (spec 8.2). */
 export function ContinueCard({ item, onResume }: { item: ContinueTarget; onResume: () => void }) {
@@ -13,8 +12,8 @@ export function ContinueCard({ item, onResume }: { item: ContinueTarget; onResum
     <View testID="continue-card" style={[styles.card, gradientBg('continue')]}>
       <Txt variant="label" color="#DDF3D2">Continue</Txt>
       <Txt variant="cardTitle" weight={800} color={color.card} style={styles.title}>{[first, ...rest].join('\n')}</Txt>
-      <MiniCells cells={item.cells} tone="continue" />
-      <Txt variant="body" color="#E6F5DF" style={styles.meta}>{`${duration(item.elapsedSec)} · ${item.filled} of ${item.total}`}</Txt>
+      <ProgressBar value={item.total ? item.filled / item.total : 0} tone="continue" testID="continue-progress" />
+      <Txt variant="body" color="#E6F5DF" style={styles.meta}>{`${duration(item.elapsedSec)} · ${item.filled} of ${item.total} matches`}</Txt>
       <View style={styles.action}><Button title="Resume" variant="light" icon="resume" onPress={onResume} /></View>
     </View>
   )

@@ -19,6 +19,7 @@ export const contrastPairs: ReadonlyArray<readonly [string, string, string, numb
   ['field border on card', color.field, color.card, 3],
   ['forest on lime (Daily Play)', color.forest, color.lime, 4.5],
   ['white on continueBottom', '#FFFFFF', color.continueBottom, 4.5],
+  ['white fill on fieldDeep track (Continue progress)', color.card, color.fieldDeep, 3],
   ['ink on mint', color.ink, color.mint, 4.5],
   ['forest on mint (Analyze status)', color.forest, color.mint, 4.5],
   ['field on mint (Analyze done)', color.field, color.mint, 4.5],

@@ -6,7 +6,6 @@ import { dailyOutcome, dayLabel } from '../../../core/game-view.ts'
 import type { PuzzleData } from '../../../core/types.ts'
 import { color, radius, space } from '../../theme/tokens.ts'
 import { focusRingStyle, useFocusRing } from '../../kit/focusRing.ts'
-import { MiniCells } from './MiniCells.tsx'
 
 type Props = {
   daily: PuzzleData | null
@@ -25,10 +24,12 @@ export function DailyCard({ daily, wide, onPlay, onOpenSolved }: Props) {
   const outcome = daily ? dailyOutcome(daily.progress) : 'open'
   const time = daily?.progress?.currentAttempt?.elapsedTimeSec ?? daily?.progress?.timeTakenSec ?? null
   const official = daily?.progress?.timeTakenSec ?? time
-  const given = puzzle ? puzzle.initialRevealedMatches.flatMap(match => [match.homeScore, match.awayScore]) : []
   const heading = <Txt variant="label" color={color.boardLabel}>{puzzle ? `Today · ${dayLabel(puzzle.dailyDate)}` : 'Today'}</Txt>
   const detail = puzzle
-    ? <Txt variant="body" color="#CFE6C4">{outcome === 'revealed' ? 'Answer revealed' : cap(puzzle.effectiveDifficulty)}</Txt>
+    ? <View style={styles.detail}>
+        <Txt variant="body" color="#CFE6C4">{outcome === 'revealed' ? 'Answer revealed' : cap(puzzle.effectiveDifficulty)}</Txt>
+        <Txt variant="body" weight={700} color={color.lime}>{`${puzzle.matches.length} matches`}</Txt>
+      </View>
     : <Skeleton width={72} height={12} radius={6} />
   const result = (
     <View style={styles.result}>
@@ -51,7 +52,6 @@ export function DailyCard({ daily, wide, onPlay, onOpenSolved }: Props) {
       <>
         {heading}
         <Txt variant="cardTitle" weight={800} color={color.card} style={[styles.title, styles.tall]}>{'Daily\npuzzle'}</Txt>
-        <MiniCells cells={given} tone="daily" />
         {detail}
         <View style={styles.action}>
           {outcome === 'solved' ? result : <Button title={outcome === 'revealed' ? 'Review' : 'Play'} variant="lime" icon="play" onPress={onPlay} />}
@@ -73,6 +73,7 @@ const styles = StyleSheet.create({
   wide: { gap: space(2) },
   hit: { minHeight: 48 },
   flex: { flex: 1, gap: 2 },
+  detail: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space(2), rowGap: 2 },
   wideRow: { flexDirection: 'row', alignItems: 'center', gap: space(3) },
   wideButton: { minWidth: 112 },
   title: { fontSize: 17, lineHeight: 20 },
