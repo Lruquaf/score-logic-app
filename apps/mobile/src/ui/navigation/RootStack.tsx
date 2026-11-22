@@ -60,8 +60,10 @@ function Board({ services, target, replay, routeKey, onSolved, onBack, onNext, o
     replayed.add(key)
     void controller.replay().catch(() => undefined)
   }, [controller, wantsReplay, key, state])
-  // A failed request falls back to the board, which shows the error (and its retry for a lost reply).
-  const replaying = wantsReplay && !(replayed.has(key) && state.error && !state.busy)
+  // The skeleton covers only the wait for this navigation's replay: before it is requested and while its attempt is
+  // unconfirmed. After that a finished replay (solved or revealed) shows the board, which hands over to Solved or
+  // shows the revealed panel; a failed request also falls back to the board with its error and retry.
+  const replaying = wantsReplay && (!replayed.has(key) || (state.pending && state.pendingType === 'attempt' && !state.error))
   if (samePuzzle && state.draft && !replaying) return <GameScreen services={services} target={target} onSolved={onSolved} onBack={onBack} onNext={onNext} onHome={onHome} />
   const failed = Boolean(state.error) && !state.loading && services.controller.target === target
   if (!failed) return <GameSkeleton title={target === 'daily' ? 'Daily puzzle' : 'Puzzle'} onBack={onBack} />

@@ -91,7 +91,10 @@ async function open(options: Options = {}) {
         Object.assign(fresh, { status: next.status, timeTakenSec: next.timeTakenSec, firstAttempt: next.currentAttempt, bestAttempt: next.currentAttempt })
         next = fresh
       }
+      if (body.type === 'submit') { next.currentAttempt!.status = 'SOLVED'; next.status = 'COMPLETED' }
+      if (body.type === 'reveal') { next.currentAttempt!.status = 'REVEALED'; next.answerRevealed = next.currentState!.answerRevealed = true }
       boards.set(commandFor.id, next)
+      if (body.type === 'submit') return json(envelope({ commandId: body.commandId, revision: next.revision, result: { progress: next, isCorrect: true } }))
       return json(envelope({ commandId: body.commandId, revision: next.revision, result: { progress: next } }))
     }
     if (path === '/puzzles/campaign') return json(envelope({ puzzles: catalog, progress: done }))
@@ -216,6 +219,35 @@ test('tapping a solved level starts one replay and opens an empty, editable boar
     await userEvent.press(screen.getByRole('button', { name: '2' }))
     expect(h.services.controller.getSnapshot().draft!.snapshot.inputs.m1.home).toBe(2)
     expect(h.commands).toHaveLength(1)
+  } finally { await h.close() }
+})
+
+/** Opens solved Beginner level 1 and waits for its replay attempt to arrive. */
+async function openReplay(h: Awaited<ReturnType<typeof open>>) {
+  await userEvent.press(await screen.findByRole('button', { name: /^Beginner pack/ }))
+  await userEvent.press(await screen.findByRole('button', { name: 'Level 1, solved' }))
+  await screen.findByTestId('game-screen')
+  await waitFor(() => expect(h.services.controller.getSnapshot().data!.data.progress!.currentAttempt!.status).toBe('ACTIVE'))
+  await waitFor(() => expect(h.services.controller.getSnapshot().pending).toBe(false))
+}
+
+test('solving a replayed level opens Solved instead of a stuck skeleton', async () => {
+  const h = await open({ solved: 8 })
+  try {
+    await openReplay(h)
+    await act(async () => { await h.services.controller.submit() })
+    expect(await screen.findByTestId('solved-screen')).toBeOnTheScreen()
+    expect(h.commands.map(command => command.type)).toEqual(['attempt', 'submit'])
+  } finally { await h.close() }
+})
+
+test('revealing a replayed level shows the revealed panel, not a skeleton', async () => {
+  const h = await open({ solved: 8 })
+  try {
+    await openReplay(h)
+    await act(async () => { await h.services.controller.reveal() })
+    expect(await screen.findByTestId('revealed-panel')).toBeOnTheScreen()
+    expect(h.commands.map(command => command.type)).toEqual(['attempt', 'reveal'])
   } finally { await h.close() }
 })
 
