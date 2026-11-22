@@ -13,6 +13,8 @@ import * as NavigationBar from 'expo-navigation-bar'
 export function useHiddenNavigationBar() {
   useEffect(() => {
     if (Platform.OS !== 'android') return
+    // TODO: setVisibilityAsync is deprecated in expo-navigation-bar 58; it is the only call that re-applies a hidden bar
+    // (NavigationBar.setHidden skips a value it already sent). Move once the package offers a non-deduped setter.
     const hide = () => { void NavigationBar.setVisibilityAsync('hidden').catch(() => undefined) }
     hide()
     const listener = AppState.addEventListener('change', next => { if (next === 'active') hide() })
