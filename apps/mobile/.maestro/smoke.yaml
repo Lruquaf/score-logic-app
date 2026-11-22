@@ -5,23 +5,22 @@ appId: ${APP_ID}
 - launchApp:
     clearState: false
     stopApp: true
-- assertVisible: "Your next clever move."
-- tapOn:
-    id: "tab-campaign"
-- assertVisible: "Every pack starts at level 1. Solve levels in order within a pack."
-- tapOn: "Open help"
+- assertVisible: "scorelogic"
+- assertVisible: "Campaign"
+- tapOn: "Account"
+- tapOn: "How to play"
 - assertVisible: "Read the table. Reconstruct the scores."
-- tapOn: "Go back"
-- tapOn:
-    id: "tab-daily"
+- tapOn: "Back"
+- tapOn: "Back"
 - assertVisible: "Daily puzzle"
+- tapOn: "Play|Review"
+- assertVisible: "Daily · .*"
 - assertVisible: "More"
 - stopApp
 - launchApp:
     clearState: false
     stopApp: true
-- assertVisible: "Your next clever move."
-- tapOn:
-    id: "tab-daily"
-- assertVisible: "Daily puzzle"
+- assertVisible: "scorelogic"
+- tapOn: "Play|Review"
+- assertVisible: "Daily · .*"
 - assertVisible: "More"

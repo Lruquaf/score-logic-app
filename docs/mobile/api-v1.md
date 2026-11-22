@@ -55,7 +55,7 @@ Aşağıdaki native yollar geçerli guest veya account Bearer session ister:
 
 Progress `revision` içerir; legacy DTO/fixture'da eksikse runtime şeması `0` verir. Bu fallback, mevcut daha yeni server revision'ını `0` kabul ederek yazma izni vermez. Native public DTO yalnız doğrulanmış ve sunucunun izin verdiği aktif içeriktir. Eksik, kilitli veya retired fiziksel id'de kontrollü hata beklenir.
 
-`POST /api/v1/puzzles/{id}/analyze`, `{inputs}` kabul eder ve `analyzeBoardResponseSchema` biçiminde guided/assisted snapshot döndürür. `SAT`, `UNSAT`, `UNKNOWN` birbirinden ayrıdır; UNKNOWN yanlış cevap olarak yorumlanmaz. Analiz input değişiminde eskir, otomatik canlı skor kontrolü değildir.
+`POST /api/v1/puzzles/{id}/analyze`, `{inputs}` kabul eder ve `analyzeBoardResponseSchema` biçiminde guided/assisted snapshot döndürür. `SAT`, `UNSAT`, `UNKNOWN` birbirinden ayrıdır; UNKNOWN yanlış cevap olarak yorumlanmaz. Analiz input değişiminde eskir. Mobil istemci, Analyze modu açıkken analizi otomatik yeniler ve yalnızca tablo sayılarını gösterir; SAT/UNSAT ve `issues` yalnız "Check board" ile, kontrol edilen tahta için gösterilir (bkz. `ui-ux-yeniden-tasarim-2026-11-22.md` §8.6, §11).
 
 ## Kalıcı puzzle command ve CAS
 

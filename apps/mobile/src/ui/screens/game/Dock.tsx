@@ -45,7 +45,7 @@ function Tool({ icon, label, variant, disabled, selected, hint, onPress, toolRef
   const ink = selected ? color.card : variant === 'light' ? color.forest : variantColors[variant].ink
   return (
     <View style={styles.slot}>
-      <Press3D ref={toolRef} variant={variant} selected={selected} disabled={disabled} onPress={onPress} accessibilityLabel={label} accessibilityHint={hint} style={[styles.tool, variant === 'light' && styles.lightEdge]}>
+      <Press3D ref={toolRef} testID={`tool-${label.toLowerCase()}`} variant={variant} selected={selected} disabled={disabled} onPress={onPress} accessibilityLabel={label} accessibilityHint={hint} style={[styles.tool, variant === 'light' && styles.lightEdge]}>
         <Icon name={icon} size={18} color={ink} />
         <Txt variant="label" color={ink} maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.toolLabel}>{label}</Txt>
       </Press3D>

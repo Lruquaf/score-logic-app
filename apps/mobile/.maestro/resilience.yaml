@@ -6,22 +6,22 @@ appId: ${APP_ID}
     clearState: false
     stopApp: true
 - openLink: ${PUZZLE_URL}
-- assertVisible: "Reconstruct the scores"
+- assertVisible: ".* scores given"
 - tapOn: "More"
 - tapOn: "Start new attempt"
 - tapOn: "Start new attempt"
-- assertVisible: "Replay attempt"
-- tapOn: "Hint"
+- assertVisible: "Hints used 0"
+- tapOn:
+    id: "tool-hint"
 - tapOn: "Use 1 hint"
-- assertNotVisible: "Get one hint"
-- assertVisible: "1 hints used"
+- assertNotVisible: "Use a hint?"
+- assertVisible: "Hints used 1"
 - stopApp
 - launchApp:
     clearState: false
     stopApp: true
 - openLink: ${PUZZLE_URL}
-- assertVisible: "1 hints used"
-- assertVisible: "Replay attempt"
+- assertVisible: "Hints used 1"
 # A duplicate warm invitation must not start or charge another action.
 - openLink: ${PUZZLE_URL}
-- assertVisible: "1 hints used"
+- assertVisible: "Hints used 1"

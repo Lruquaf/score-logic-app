@@ -1,11 +1,18 @@
 # ScoreLogic native development client
 
-For the active UI/UX redesign, run root **`npm run design:studio`** and open
-**http://localhost:8082** in the Mac browser. It renders the actual native UI with
-isolated fixture services and compares it with the green scorebook direction.
-See the [design system and screen plan](../../docs/mobile/ui-ux-tasarim-sistemi-2026-11-20.md).
-The revised study uses local Figtree fonts and short functional labels. Final Table also stays pinned in the actual GameScreen: sticky on narrow screens, fixed beside the scrollable fixtures on wide screens. Chromium/WebKit tests exercise real scrolling in both layouts.
-The installed standalone Android build remains a separate distribution.
+## Design studio
+
+Run root **`npm run design:studio`** and open **http://localhost:8082** in the Mac browser.
+It renders the real native UI (React Native Web) with isolated fixture services; no
+backend or Railway connection is involved. The side panel has four controls:
+
+- **Screen**: Home, Pack, the Game states, Stats, Account, auth, delete and info screens.
+- **Sample state**: ready, loading, error, offline, conflict, session gate, update required and similar fixtures.
+- **Screen size**: 360, 390, 430 and 768 wide. The canvas is an iframe, so changing the width changes the real viewport.
+- **Reduce motion**: forces the OS reduce-motion preference for the canvas; "Reset sample" restarts the fixture.
+
+The design is specified in [UI/UX redesign](../../docs/mobile/ui-ux-yeniden-tasarim-2026-11-22.md).
+The installed standalone Android build is a separate distribution.
 
 This is the Expo / React Native client with the Phase 2–3 vertical slice and Phase 4 navigation/session/storage foundation and Phase 5 core gameplay parity, plus Phase 6 player screens and Phase 7 integration/resilience hardening.
 It uses the versioned ScoreLogic HTTP API and native UI; it does not load the website
@@ -13,7 +20,7 @@ in a WebView. The existing Next.js application remains at the repository root.
 
 The current client covers guest bootstrap, daily / campaign puzzle loading, score
 and match-note editing, local drafts, explicit hints, Check, Reveal, replay, incoming
-puzzle links, and system sharing of an official solved result. Four Home / Daily / Campaign / Stats tabs and puzzle / account / help stacks use React Navigation. Home previews the daily without starting an attempt, campaign offers all five packs and their levels, and Stats shows every canonical metric plus the six latest puzzle progress records. Native sign-in, registration, guest continuation, sign-out, confirmed account/guest deletion, privacy, support and build information are available. Saved navigation intent restores the puzzle or tab after authentication. Source parity is tracked in the [P01–P20 checklist](../../docs/mobile/parite-kontrol-listesi.md); signed-device acceptance remains open.
+puzzle links, and system sharing of an official solved result. A single native stack (Home, Pack, Game, Solved, Stats, Account and info screens) uses React Navigation; there is no tab bar. Home previews the daily without starting an attempt and lists the five packs, each Pack screen shows its levels, and Stats shows every canonical metric plus the six latest puzzle progress records. Native sign-in, registration, guest continuation, sign-out, confirmed account/guest deletion, privacy, support and build information are available. Saved navigation intent restores the puzzle or tab after authentication. Source parity is tracked in the [P01–P20 checklist](../../docs/mobile/parite-kontrol-listesi.md); signed-device acceptance remains open.
 
 ## Package and toolchain boundary
 
@@ -133,7 +140,7 @@ signing, native configuration, device storage, or verified app links.
 | `npm run benchmark:local -- <path>` | Raw Node-host SQLite baseline; excludes native bridge, rendering and physical-device performance |
 | `npm run smoke:api` | The same client core against a real **localhost-only** backend; creates and cleans up a test guest |
 | `npm run ios` / `npm run android` | Local native compilation and launch, once toolchains and targets are available |
-| Root `npm run design:studio` / `npm run test:design:studio` | React Native Web design canvas; current/proposed views, actual viewport sizes, local fixture states, Chromium/WebKit tests |
+| Root `npm run design:studio` / `npm run test:design:studio` | React Native Web design studio; screen, sample state, device width and reduce-motion controls, local fixtures, Chromium/WebKit tests |
 
 The API smoke defaults to `http://127.0.0.1:3109`. Set `MOBILE_SMOKE_API_URL` only
 for another localhost port. SecureStore uses a memory test port. Set `MOBILE_SMOKE_SQLITE=true` to use a temporary real disk SQLite database; the default gameplay port remains in memory. The smoke deliberately drops a committed hint reply, restores the controller, checks
