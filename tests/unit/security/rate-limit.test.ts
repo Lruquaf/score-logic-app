@@ -4,6 +4,7 @@ import {
   enforceRateLimit,
   evaluateRateLimit,
   getClientIdentifier,
+  RATE_LIMIT_RULES,
   resolveTrustedClientIp
 } from '@/lib/security/rate-limit'
 
@@ -88,5 +89,14 @@ describe('rate limit helper', () => {
     await enforceRateLimit(request, { rule })
     const denied = await enforceRateLimit(request, { rule })
     expect(denied.response?.status).toBe(429)
+  })
+
+  it('allows live Analyze Board refresh with 600 requests per hour', () => {
+    expect(RATE_LIMIT_RULES.analyze).toMatchObject({
+      name: 'analyze-board',
+      limit: 600,
+      window: '1 h',
+      windowMs: 3_600_000
+    })
   })
 })

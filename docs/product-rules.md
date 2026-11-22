@@ -95,13 +95,19 @@ olarak azaltır:
   hesaplamaz.
 - Constraint ve doğruluk sinyali yalnız bilinçli `Check`, `Hint` veya `Analyze Board`
   eyleminden sonra gösterilir.
-- `Analyze Board`, final tabloyu değiştirmez; ayrı bir snapshot paneli açar.
+- `Analyze Board` açıkken Final Table yerinde analiz tablosuna dönüşür; ayrı bir snapshot
+  paneli yoktur.
 - Snapshot, tam scoreline'ların tablo katkısını gösterir; global tamamlanabilirlik kontrolü
   ise tek taraflı olanlar dahil bütün dolu skor hücrelerini değişmez constraint kabul eder.
-- Yeni bir skor girişi mevcut snapshot'ı geçersiz kılar; kullanıcı analizi yeniden
-  çalıştırmalıdır.
-- Analiz yalnız açık kullanıcı eylemiyle server-side çalışır; skor yazımı sırasında otomatik
-  istek veya anlık doğruluk sinyali üretmez.
+- Mod açıkken analiz, skor değiştiğinde otomatik yenilenir; "yeni girişten sonra yeniden
+  çalıştır" kuralı kaldırılmıştır. Analiz server-side çalışır.
+- Analyze modu dışında Final Table değişmez: skor girişi tabloyu çizmez, azaltmaz veya
+  renklendirmez.
+- Mod açıkken tablo sayıları canlı güncellenir; ancak sağlanabilirlik (SAT/UNSAT) yalnız
+  oyuncunun bilinçli `Check board` eyleminden sonra gösterilir. Böylece "yazarken anlık
+  doğruluk sinyali yok" ilkesi korunur.
+- Analyze kullanımı assisted sayılmaz; puan indirimi mod bazında kalır (Guided 4,
+  Assisted 2).
 - `SAT`, girilmiş her hücre korunarak en az bir tam çözüm kaldığını; exhaustive `UNSAT`,
   tahtanın global dead-end olduğunu gösterir. Budget dolan `UNKNOWN` yanlış cevap sayılmaz
   ve kullanıcıya belirsiz sonuç olarak açıklanır.
