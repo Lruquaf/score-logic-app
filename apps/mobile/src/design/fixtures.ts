@@ -14,6 +14,8 @@ export const studioScreens = ['Home', 'Home+Continue', 'Pack', 'Game', 'Game+Ana
 export type StudioScreen = typeof studioScreens[number]
 /** Studio screens that open the real game route (daily) through the shell. */
 export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
+/** Studio screens that open on top of Home. */
+const accountRoutes: Partial<Record<StudioScreen, 'Account' | 'Login' | 'Register' | 'Delete' | 'Help'>> = { 'Account guest': 'Account', 'Account signed-in': 'Account', Login: 'Login', Register: 'Register', Delete: 'Delete', Help: 'Help' }
 export const studioOrigin = 'https://design.scorelogic.invalid'
 export const exampleScores = [[2, 1], [1, 1], [0, 1], [3, 0], [2, 2], [0, 2]]
 const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
@@ -73,7 +75,7 @@ function memoryPorts() {
 
 export async function createStudioServices(state: StudioState = 'ready', screen: StudioScreen = 'Home'): Promise<Services> {
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
-  let user: SessionData = { user: { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
+  let user: SessionData = { user: screen === 'Account signed-in' ? { id: 'studio-account', email: 'player@example.invalid', isAnonymous: false } : { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
   await ports.vault.set('session', user)
   // Game+Analyze opens Beginner level 9 (Assisted analysis); the other game screens open the daily.
   await ports.vault.set('auth-return', screen === 'Game+Analyze' ? { target: 'ckscorepuzzlecamp000000009' } : gameScreens.has(screen) || state === 'conflict' ? { target: 'daily' } : { tab: screen.startsWith('Stats') ? 'Stats' : 'Home' })
@@ -118,7 +120,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
       return response(wrap({ puzzles: catalog, progress }))
     }
     if (path === '/user/stats') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, stats: screen === 'Stats empty' ? null : { totalSolved: 28, successfulAttempts: 31, totalAttempts: 42, firstTrySolves: 16, assistedSolves: 12, answerReveals: 2, perfectSolves: 16, totalTimeSec: 6720, bestDurationSec: 96, solvedEasy: 16, solvedMedium: 9, solvedHard: 3, currentStreak: 4, bestStreak: 7, avgTimeSec: 240 } }))
-    if (path === '/user/progress') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, progress: { totalStarted: screen === 'Stats empty' ? 0 : 3, totalCompleted: 0, byStatus: { IN_PROGRESS: screen === 'Stats empty' ? 0 : 3, COMPLETED: 0, ABANDONED: 0 }, entries: [], pageInfo: { limit: 6, hasMore: false, nextCursor: null } } }))
+    if (path === '/user/progress') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, progress: { totalStarted: screen === 'Stats empty' ? 0 : 6, totalCompleted: screen === 'Stats empty' ? 0 : 2, byStatus: { IN_PROGRESS: screen === 'Stats empty' ? 0 : 4, COMPLETED: screen === 'Stats empty' ? 0 : 2, ABANDONED: 0 }, entries: screen === 'Stats empty' ? [] : catalog.slice(0, 6).map((item, index) => ({ puzzleId: item.id, status: index < 2 ? 'COMPLETED' as const : 'IN_PROGRESS' as const, attempts: index + 1, hintsUsed: index, answerRevealed: false, answerRevealedAt: null, timeTakenSec: index < 2 ? 125 + index * 20 : null, completedAt: null, updatedAt: new Date(Date.now() - index * 86_400_000).toISOString(), puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: item.difficulty, dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel } })), pageInfo: { limit: 6, hasMore: false, nextCursor: null } } }))
     const id = path === '/puzzles/daily' ? examplePuzzle().id : path.split('/')[2], current = board(id)
     if (path.includes('/commands/')) return receipts.has(path.split('/').at(-1)!) ? response(wrap(receipts.get(path.split('/').at(-1)!))) : response({ error: { code: 'NOT_FOUND', message: 'No receipt.' } }, 404)
     if (path.endsWith('/analyze')) return response(wrap(exampleAnalysis(current.puzzle, JSON.parse(String(request?.body)).inputs)))
@@ -174,6 +176,6 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     await ports.store.savePuzzle(user.user.id, item.id, wrap({ puzzle: current.puzzle, progress: current.progress as Progress }))
     await ports.store.saveDraft({ owner: user.user.id, puzzleId: item.id, attemptId: current.progress.currentAttempt!.id, revision: current.progress.revision, snapshot, dirty: false })
   }
-  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : screen === 'Pack' ? { pack: 'BEGINNER' as const } : undefined
+  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : screen === 'Pack' ? { pack: 'BEGINNER' as const } : accountRoutes[screen] ? { route: accountRoutes[screen] } : undefined
   return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design } }
 }

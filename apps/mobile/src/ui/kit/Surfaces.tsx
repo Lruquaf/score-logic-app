@@ -40,12 +40,13 @@ export function ProgressBar({ value }: { value: number }) {
 const RING = 56
 const STROKE = 6
 
-export function Ring({ value, label }: { value: number; label: string }) {
+/** `description` overrides the spoken label when the drawn text is a symbol such as a dash. */
+export function Ring({ value, label, description }: { value: number; label: string; description?: string }) {
   const v = Math.min(1, Math.max(0, value))
   const r = (RING - STROKE) / 2
   const c = 2 * Math.PI * r
   return (
-    <View style={styles.ring} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }}>
+    <View style={styles.ring} accessible accessibilityRole="progressbar" accessibilityLabel={description ?? label} accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }}>
       <Svg width={RING} height={RING} style={StyleSheet.absoluteFill} accessible={false}>
         <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={color.mint} strokeWidth={STROKE} fill="none" />
         <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={color.field} strokeWidth={STROKE} fill="none" strokeLinecap="round"

@@ -48,6 +48,18 @@ test('Button meets the 48 unit target', async () => {
   expect(style.minHeight).toBeGreaterThanOrEqual(48)
 })
 
+test('buttons expose hardware focus, a visible focus ring and 48-unit targets; disabled actions cannot activate', async () => {
+  const press = jest.fn(), view = await render(<Button title="Action" variant="primary" onPress={press} />)
+  const button = screen.getByRole('button', { name: 'Action' })
+  expect(button.props.focusable).toBe(true); expect(button.props.tabIndex).toBe(0)
+  expect(StyleSheet.flatten(button.props.style).minHeight).toBeGreaterThanOrEqual(48)
+  await fireEvent(button, 'focus'); expect(screen.getByRole('button', { name: 'Action' })).toHaveStyle({ outlineWidth: 3 })
+  await fireEvent(button, 'blur'); expect(StyleSheet.flatten(screen.getByRole('button', { name: 'Action' }).props.style).outlineWidth).toBeUndefined()
+  await view.rerender(<Button title="Action" variant="primary" disabled onPress={press} />)
+  expect(screen.getByRole('button', { name: 'Action' }).props.tabIndex).toBe(-1)
+  await userEvent.press(screen.getByRole('button', { name: 'Action' })); expect(press).not.toHaveBeenCalled()
+})
+
 function Harness({ visible, onClose, returnFocus }: { visible: boolean; onClose: () => void; returnFocus: React.RefObject<React.ComponentRef<typeof View> | null> }) {
   return (
     <SheetScope overlay={<Sheet visible={visible} title="Hint" onClose={onClose} returnFocus={returnFocus} testID="sheet"><Text>Body</Text></Sheet>}>

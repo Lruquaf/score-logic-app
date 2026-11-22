@@ -12,7 +12,11 @@ import type { Services } from '../services.ts'
 import { ToastProvider, Txt } from '../kit/index.ts'
 import { useReducedMotion } from '../motion/useReducedMotion.ts'
 import { color, space } from '../theme/tokens.ts'
-import { Placeholder } from '../screens/Placeholder.tsx'
+import { StatsScreen } from '../screens/stats/StatsScreen.tsx'
+import { AccountScreen } from '../screens/account/AccountScreen.tsx'
+import { AuthScreen } from '../screens/account/AuthScreen.tsx'
+import { DeleteScreen } from '../screens/account/DeleteScreen.tsx'
+import { InfoScreen } from '../screens/account/InfoScreen.tsx'
 import { HomeScreen } from '../screens/home/HomeScreen.tsx'
 import { PackScreen } from '../screens/pack/PackScreen.tsx'
 import { TopInsetConsumed } from '../topInset.tsx'
@@ -106,9 +110,9 @@ export function AppRoot({ services }: { services: Services }) {
     if (target) { resetTo({ target }); return }
     if (intent) resetTo(intent)
   }
-  // Wired to the Login and Register screens when they replace their placeholders.
+  /** Continue as guest: back to where the player came from, with no auth request. */
   function continueGuest() { resetTo(lastIntent.current) }
-  void continueGuest
+  const back = (stack: { canGoBack(): boolean; goBack(): void; replace(name: 'Home'): void }) => () => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }
   function rememberRoute() {
     const route = navigation.getCurrentRoute()
     if (route?.name === 'Game' && route.params && 'target' in route.params && typeof route.params.target === 'string') lastIntent.current = { target: route.params.target }
@@ -125,20 +129,20 @@ export function AppRoot({ services }: { services: Services }) {
       {state.issue === 'maintenance' && <OfflineStrip kind="maintenance" inset={state.online} />}
       <TopInsetConsumed.Provider value={!state.online || state.issue === 'maintenance'}>
       <View style={styles.flex} pointerEvents={state.transition ? 'none' : 'auto'}>
-        <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={() => { resumeIntent(); const pack = services.config.design?.pack; if (pack) navigation.navigate('Pack', { pack }) }} onStateChange={rememberRoute}>
+        <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={() => { resumeIntent(); const pack = services.config.design?.pack; if (pack) navigation.navigate('Pack', { pack }); const route = services.config.design?.route; if (route) navigation.navigate(route) }} onStateChange={rememberRoute}>
           <Stack.Navigator screenOptions={{ headerShown: false, animation: reducedMotion ? 'fade' : 'default', gestureEnabled: !state.transition, contentStyle: { backgroundColor: color.paper } }}>
             <Stack.Screen name="Home">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Home'>) => <HomeScreen services={services} onStats={() => stack.navigate('Stats')} onAccount={() => stack.navigate('Account')} onGame={target => stack.navigate('Game', { target })} onPack={pack => stack.navigate('Pack', { pack })} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} />}</Stack.Screen>
             <Stack.Screen name="Pack">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Pack'>) => <PackScreen services={services} pack={route.params.pack} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onGame={target => stack.navigate('Game', { target })} />}</Stack.Screen>
             <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onNext={openNext(1)} onHome={goHome} />}</Stack.Screen>
             <Stack.Screen name="Solved">{({ route }: NativeStackScreenProps<RootParams, 'Solved'>) => <SolvedRoute services={services} puzzleId={route.params.puzzleId} onNext={openNext(2)} onHome={goHome} />}</Stack.Screen>
-            <Stack.Screen name="Stats">{() => <Placeholder title="Stats" />}</Stack.Screen>
-            <Stack.Screen name="Account">{() => <Placeholder title="Account" />}</Stack.Screen>
-            <Stack.Screen name="Login">{() => <Placeholder title="Login" />}</Stack.Screen>
-            <Stack.Screen name="Register">{() => <Placeholder title="Register" />}</Stack.Screen>
-            <Stack.Screen name="Delete">{() => <Placeholder title="Delete" />}</Stack.Screen>
-            <Stack.Screen name="Help">{() => <Placeholder title="Help" />}</Stack.Screen>
-            <Stack.Screen name="Privacy">{() => <Placeholder title="Privacy" />}</Stack.Screen>
-            <Stack.Screen name="Support">{() => <Placeholder title="Support" />}</Stack.Screen>
+            <Stack.Screen name="Stats">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Stats'>) => <StatsScreen services={services} onBack={back(stack)} onGame={target => stack.navigate('Game', { target })} />}</Stack.Screen>
+            <Stack.Screen name="Account">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Account'>) => <AccountScreen services={services} onBack={back(stack)} onLogin={() => stack.navigate('Login')} onRegister={() => stack.navigate('Register')} onDelete={() => stack.navigate('Delete')} onInfo={kind => stack.navigate(kind === 'help' ? 'Help' : kind === 'privacy' ? 'Privacy' : 'Support')} />}</Stack.Screen>
+            <Stack.Screen name="Login">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Login'>) => <AuthScreen services={services} kind="login" onBack={back(stack)} onSwitch={() => stack.replace('Register')} onGuest={continueGuest} onPrivacy={() => stack.navigate('Privacy')} />}</Stack.Screen>
+            <Stack.Screen name="Register">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Register'>) => <AuthScreen services={services} kind="register" onBack={back(stack)} onSwitch={() => stack.replace('Login')} onGuest={continueGuest} onPrivacy={() => stack.navigate('Privacy')} />}</Stack.Screen>
+            <Stack.Screen name="Delete">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Delete'>) => <DeleteScreen services={services} onBack={back(stack)} />}</Stack.Screen>
+            <Stack.Screen name="Help">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Help'>) => <InfoScreen kind="help" services={services} onBack={back(stack)} />}</Stack.Screen>
+            <Stack.Screen name="Privacy">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Privacy'>) => <InfoScreen kind="privacy" services={services} onBack={back(stack)} />}</Stack.Screen>
+            <Stack.Screen name="Support">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Support'>) => <InfoScreen kind="support" services={services} onBack={back(stack)} />}</Stack.Screen>
           </Stack.Navigator>
         </NavigationContainer>
       </View>

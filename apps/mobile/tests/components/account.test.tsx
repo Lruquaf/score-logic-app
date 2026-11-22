@@ -1,0 +1,157 @@
+import { AccessibilityInfo, Alert } from 'react-native'
+import { fireEvent, screen, userEvent } from '@testing-library/react-native'
+import { openApp } from './support/app-harness'
+
+beforeEach(() => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false)
+  jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({ remove: jest.fn() })
+})
+afterEach(() => { jest.restoreAllMocks(); jest.clearAllMocks() })
+
+const openAccount = async () => { await userEvent.press(screen.getByRole('button', { name: 'Account' })); await screen.findByTestId('account-screen') }
+const fillRegister = async (confirm = 'test-password') => {
+  await fireEvent.changeText(screen.getByLabelText('Email'), 'player@example.invalid')
+  await fireEvent.changeText(screen.getByLabelText('Password'), 'test-password')
+  await fireEvent.changeText(screen.getByLabelText('Confirm password'), confirm)
+}
+
+test('guest account shows "Playing as guest", Create account first and Sign in second', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    expect(screen.getByText('Playing as guest')).toBeVisible()
+    const names = screen.getAllByRole('button').map(button => button.props.accessibilityLabel)
+    expect(names.indexOf('Create account')).toBeGreaterThan(-1)
+    expect(names.indexOf('Create account')).toBeLessThan(names.indexOf('Sign in'))
+    expect(screen.getByText('Your guest progress moves into your account when you sign up.')).toBeVisible()
+    for (const name of ['How to play', 'Privacy', 'Support']) expect(screen.getByRole('button', { name })).toBeVisible()
+    expect(screen.getByText('Version')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
+  } finally { await h.close() }
+})
+
+test('signed-in account shows the email, Sign out and a separate danger Delete account', async () => {
+  const h = await openApp({ signedIn: true })
+  try {
+    await openAccount()
+    expect(screen.getByText('player@example.invalid')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Delete account' })).toBeVisible()
+    expect(screen.getByTestId('delete-account-zone')).toBeVisible()
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined)
+    await userEvent.press(screen.getByRole('button', { name: 'Sign out' }))
+    expect(alert).toHaveBeenCalledWith('Sign out?', expect.any(String), expect.any(Array))
+  } finally { await h.close() }
+})
+
+test('successful registration returns to the original intent', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+    await fillRegister()
+    await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByTestId('home-screen')).toBeVisible()
+    expect(h.services.runtime.getSnapshot().identity!.isAnonymous).toBe(false)
+    expect(h.authBodies).toHaveLength(1)
+  } finally { await h.close() }
+})
+
+test('a rejected sign-in remains editable and a successful retry returns to the original intent', async () => {
+  const h = await openApp({ wrongLogin: true })
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Sign in' }))
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'player@example.invalid')
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'wrong-password')
+    await userEvent.press(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByText('Email or password is incorrect.')).toBeVisible()
+    expect(screen.getByLabelText('Email').props.value).toBe('player@example.invalid')
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'correct-password')
+    await userEvent.press(screen.getByRole('button', { name: 'Sign in' }))
+    expect(await screen.findByTestId('home-screen')).toBeVisible()
+    expect(h.services.runtime.getSnapshot().identity!.email).toBe('player@example.invalid')
+    expect(h.authBodies[1].guestBarrier).toEqual({ commandsSettled: true, draftsSynced: true })
+  } finally { await h.close() }
+})
+
+test('registration checks confirmation; guest continuation returns without an auth request', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+    await fillRegister('different-password')
+    await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByText('The passwords do not match.')).toBeVisible()
+    expect(h.authBodies).toHaveLength(0)
+    await userEvent.press(screen.getByRole('button', { name: 'Continue as guest' }))
+    expect(await screen.findByTestId('home-screen')).toBeVisible()
+    expect(h.authBodies).toHaveLength(0)
+  } finally { await h.close() }
+})
+
+test('account fields have visible labels and hardware submit uses the same validated register action', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+    for (const text of ['Email', 'Password', 'Confirm password']) expect(screen.getByText(text, { exact: true })).toBeVisible()
+    // An invalid submit via the keyboard is rejected by the same validation.
+    await fireEvent.changeText(screen.getByLabelText('Email'), 'player@example.invalid')
+    await fireEvent.changeText(screen.getByLabelText('Password'), 'short')
+    await fireEvent.changeText(screen.getByLabelText('Confirm password'), 'short')
+    await fireEvent(screen.getByLabelText('Confirm password'), 'submitEditing')
+    expect(await screen.findByText('Enter a valid email and a password of 8–128 characters.')).toBeVisible()
+    expect(h.authBodies).toHaveLength(0)
+    await fillRegister()
+    await fireEvent(screen.getByLabelText('Confirm password'), 'submitEditing')
+    expect(await screen.findByTestId('home-screen')).toBeVisible()
+    expect(h.authBodies).toHaveLength(1)
+    // Focus shows the field-coloured ring.
+  } finally { await h.close() }
+})
+
+test('a focused field shows the field ring', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Sign in' }))
+    const email = screen.getByLabelText('Email')
+    await fireEvent(email, 'focus')
+    expect(screen.getByLabelText('Email')).toHaveStyle({ borderColor: '#307449' })
+    await fireEvent(email, 'blur')
+    expect(screen.getByLabelText('Email')).toHaveStyle({ borderColor: '#B9CDB4' })
+  } finally { await h.close() }
+})
+
+test('guest deletion needs explicit confirmation and shows verified completion without another guest bootstrap', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Delete guest data' }))
+    expect(screen.getByRole('button', { name: 'Permanently delete my data' })).toBeDisabled()
+    await fireEvent.changeText(screen.getByLabelText('Type DELETE to confirm'), 'DELETE')
+    await userEvent.press(screen.getByRole('button', { name: 'Permanently delete my data' }))
+    expect(await screen.findByText('Your data has been deleted')).toBeVisible()
+    expect(h.deleteBodies).toHaveLength(1)
+    expect(h.deleteBodies[0].deletionSecret).toHaveLength(43)
+    expect(h.reads.some(url => url.endsWith('/auth/guest'))).toBe(false)
+  } finally { await h.close() }
+})
+
+test('help, privacy and support pages keep their copy', async () => {
+  const h = await openApp({ supportUrl: 'https://support.example.invalid/help' })
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'How to play' }))
+    expect(await screen.findByText('Read the table. Reconstruct the scores.')).toBeVisible()
+    await userEvent.press(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.press(screen.getByRole('button', { name: 'Privacy' }))
+    expect(await screen.findByText('Privacy and data')).toBeVisible()
+    await userEvent.press(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.press(screen.getByRole('button', { name: 'Support' }))
+    expect(await screen.findByText('Help and support')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Contact support' })).toBeVisible()
+  } finally { await h.close() }
+})
