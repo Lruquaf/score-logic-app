@@ -1,0 +1,97 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>home-hub-v4</title><style>body{margin:0;padding:24px;background:#f4f4f1;font-family:system-ui,sans-serif;color:#222}.subtitle{color:#666}</style></head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+.phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.pcol{display:flex;flex-direction:column;gap:10px;align-items:center}
+.phone{width:320px;height:660px;border-radius:36px;overflow:hidden;position:relative;font-family:Figtree,system-ui,sans-serif;box-shadow:0 0 0 8px #1b1f1c,0 18px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;background:#EEF4EA;color:#142E24}
+.phone *{box-sizing:border-box}
+.num{font-variant-numeric:tabular-nums}
+.sb{height:26px;font-size:11px;font-weight:600;display:flex;justify-content:space-between;padding:6px 22px 0}
+.cap{max-width:320px;font-size:13px;line-height:1.45;color:#888;text-align:left}
+.top{display:flex;align-items:center;justify-content:space-between;padding:8px 14px 6px}
+.logo{color:#142E24;display:flex;align-items:center;gap:6px;font-weight:800;font-size:19px}
+.logo i{display:inline-grid;place-items:center;width:18px;height:22px;border-radius:5px;font-style:normal;font-size:12px;font-weight:800}
+.logo .a{background:#174B36;color:#D1EB9B}.logo .b{border:1.5px solid #174B36;color:#174B36}
+.icons{display:flex;gap:6px}
+.ic{width:38px;height:38px;border-radius:12px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 2px rgba(20,46,36,.12);color:#174B36}
+.ic svg{width:20px;height:20px}
+.lbl{font-size:11px;font-weight:700;color:#58675D;letter-spacing:.06em;padding:12px 18px 6px;display:flex;justify-content:space-between}
+.w{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 4px 14px rgba(23,75,54,.08);overflow:hidden}
+.mode{display:flex;align-items:center;gap:12px;padding:12px 12px}
+.mode+.mode{border-top:1px solid #EEF3EC}
+.badge{width:46px;height:50px;border-radius:13px;display:grid;place-items:center;font-weight:800;font-size:13px;line-height:1.05;text-align:center;border-bottom:4px solid}
+.bd{background:linear-gradient(180deg,#1C543D,#123A2A);color:#D1EB9B;border-color:#0B2419}
+.bl{background:#F4FBEF;color:#174B36;border:2px solid #307449;border-bottom-width:4px}
+.mode .t{flex:1;min-width:0}.mode .t b{display:block;font-size:15px}.mode .t span{font-size:12px;color:#58675D}
+.go{height:36px;min-width:36px;padding:0 12px;border-radius:12px;background:#174B36;color:#fff;display:grid;place-items:center;font-weight:800;font-size:13px;box-shadow:0 2px 0 #0B2419}
+.chev{color:#9AB394;font-weight:800;font-size:18px;padding:0 4px}
+.bar{height:5px;border-radius:5px;background:#E1EEDD;margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:#307449;border-radius:5px}
+.done{font-size:11px;font-weight:800;color:#307449}
+.lock{color:#9AB394}
+/* pack screen */
+.hd{display:flex;align-items:center;gap:10px;padding:6px 14px 8px}
+.back{width:34px;height:34px;border-radius:12px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 2px rgba(20,46,36,.12);font-weight:700}
+.hd .t{flex:1}.hd .t b{display:block;font-size:18px}.hd .t span{font-size:11.5px;color:#58675D}
+.strip{margin:0 12px 10px;background:linear-gradient(180deg,#1C543D,#123A2A);border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px}
+.strip div{text-align:center}.strip small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}
+.strip b{font-size:20px;font-weight:800;color:#D1EB9B}.strip div+div{border-left:1px solid rgba(209,235,155,.15)}
+.grid{margin:0 12px;display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.lv{height:52px;border-radius:13px;display:grid;place-items:center;font-weight:800;font-size:17px;position:relative}
+.lv.s{background:#174B36;color:#D1EB9B;border-bottom:4px solid #0B2419}
+.lv.s::after{content:"✓";position:absolute;top:3px;right:6px;font-size:9px;color:#8FBF8A}
+.lv.p{background:#174B36;color:#D1EB9B;border-bottom:4px solid #0B2419}
+.lv.p::after{content:"•";position:absolute;top:0;right:6px;font-size:14px;color:#D1EB9B}
+.lv.n{background:#fff;color:#174B36;border:2px solid #307449;border-bottom-width:4px;box-shadow:0 0 0 4px rgba(48,116,73,.15)}
+.lv.l{background:#E4ECE1;color:#9AB394}
+.legend{display:flex;gap:12px;font-size:11px;color:#58675D;padding:12px 18px}
+.cta{margin:auto 12px 18px;height:52px;border-radius:16px;background:#174B36;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;box-shadow:0 3px 0 #0B2419,0 6px 14px rgba(23,75,54,.3)}
+
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 12px 0}
+.tile{border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:176px}
+.tile.l{background:#fff;box-shadow:0 4px 14px rgba(23,75,54,.08)}
+.tile.d{background:linear-gradient(180deg,#1C543D,#123A2A);color:#fff;box-shadow:0 8px 18px rgba(23,75,54,.28)}
+.tile small{font-size:9.5px;letter-spacing:.12em;font-weight:800}
+.tile.l small{color:#307449}.tile.d small{color:#8FBF8A}
+.tile b{font-size:17px;line-height:1.15}
+.tile .m{font-size:11.5px}.tile.l .m{color:#58675D}.tile.d .m{color:#cfe6c4}
+.mini{display:flex;gap:3px;align-items:center}
+.mc{width:22px;height:26px;border-radius:7px;display:grid;place-items:center;font-size:12px;font-weight:800;border-bottom:3px solid}
+.mg{background:#174B36;color:#D1EB9B;border-color:#0B2419}.mgd{background:#D1EB9B;color:#123A2A;border-color:#9DBD63}
+.me{background:#fff;color:#9AB394;border:1.5px solid #B9CDB4;border-bottom-width:3px}
+.med{background:rgba(255,255,255,.1);color:#8FBF8A;border:1.5px solid rgba(209,235,155,.25);border-bottom-width:3px}
+.tbtn{margin-top:auto;height:40px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:14px}
+.tile.l .tbtn{background:#174B36;color:#fff;box-shadow:0 2px 0 #0B2419}
+.tile.d .tbtn{background:#D1EB9B;color:#123A2A;box-shadow:0 2px 0 #9DBD63}
+.tile.c{background:linear-gradient(180deg,#4C9867,#327A4C);color:#fff;box-shadow:0 8px 18px rgba(48,116,73,.28)}
+.tile.c small{color:#DDF3D2}.tile.c .m{color:#E6F5DF}
+.tile.c .tbtn{background:#fff;color:#174B36;box-shadow:0 2px 0 #B8D8B0}
+.mcg{background:#fff;color:#174B36;border-color:#B8D8B0}.mce{background:rgba(255,255,255,.14);color:#DDF3D2;border:1.5px solid rgba(255,255,255,.35);border-bottom-width:3px}
+.wide{margin:4px 12px 0}
+.wide .tile{min-height:0;flex-direction:row;align-items:center;gap:12px}
+.wide .tbtn{margin:0 0 0 auto;padding:0 16px}
+</style>
+<h2>Home v4: Continue de skorbord yüzeyinde, daha açık yeşil</h2>
+<p class="subtitle">Üstte iki eşit kutucuk: solda açık saha yeşili Continue, sağda koyu skorbord renginde Daily. Paket listesi altında aynı kalıyor. Yarım oyun yoksa Daily tek başına geniş, ince bir şerit oluyor.</p>
+<div class="phones">
+<div class="pcol"><div class="phone"><div class="sb"><span>9:41</span><span>●●● 82%</span></div><div class="top"><span class="logo"><i class="a">2</i><i class="b">–</i>scorelogic</span><span class="icons"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V11M12 20V5M19 20v-6"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg></span></span></div><div class="duo">
+ <div class="tile c"><small>CONTINUE</small><b>Beginner<br>Level 9</b><div class="mini"><span class="mc mcg">2</span><span class="mc mcg">1</span><span class="mc mce">–</span><span class="mc mce">–</span></div><span class="m num">04:12 · 2 of 6</span><div class="tbtn">Resume</div></div>
+ <div class="tile d"><small>TODAY · 21 NOV</small><b>Daily<br>puzzle</b><div class="mini"><span class="mc mgd">3</span><span class="mc mgd">0</span><span class="mc med">–</span><span class="mc med">–</span></div><span class="m num">Medium · streak 4</span><div class="tbtn">Play</div></div>
+</div><div class="lbl"><span>CAMPAIGN</span><span class="num">15 / 150</span></div>
+  <div class="w">
+    <div class="mode"><div class="badge bl">BEG</div><div class="t"><b>Beginner</b><div class="bar"><i style="width:27%"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">8/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">EASY</div><div class="t"><b>Easy</b><div class="bar"><i style="width:17%"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">5/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">MED</div><div class="t"><b>Medium</b><div class="bar"><i style="width:7%"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">2/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">HARD</div><div class="t"><b>Hard</b><div class="bar"><i style="width:0"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">0/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">EXP</div><div class="t"><b>Expert</b><div class="bar"><i style="width:0"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">0/30</span><span class="chev">›</span></div>
+  </div>
+</div><div class="cap"><b>Yarım kalan oyun varken.</b> İki kutucuk boyca eşit ama renkleriyle hemen ayrışıyor; altlarındaki minik skor hücreleri o puzzle'dan görünüm veriyor (Daily'de yalnız verilmiş skorlar).</div></div>
+<div class="pcol"><div class="phone"><div class="sb"><span>9:41</span><span>●●● 82%</span></div><div class="top"><span class="logo"><i class="a">2</i><i class="b">–</i>scorelogic</span><span class="icons"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 20V11M12 20V5M19 20v-6"/></svg></span><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6"/></svg></span></span></div><div class="wide"><div class="tile d"><div><small>TODAY · 21 NOV</small><br><b>Daily puzzle</b><div class="m num" style="margin-top:3px">Medium · streak 4</div></div><div class="tbtn">Play</div></div></div><div class="lbl"><span>CAMPAIGN</span><span class="num">15 / 150</span></div>
+  <div class="w">
+    <div class="mode"><div class="badge bl">BEG</div><div class="t"><b>Beginner</b><div class="bar"><i style="width:27%"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">8/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">EASY</div><div class="t"><b>Easy</b><div class="bar"><i style="width:17%"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">5/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">MED</div><div class="t"><b>Medium</b><div class="bar"><i style="width:7%"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">2/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">HARD</div><div class="t"><b>Hard</b><div class="bar"><i style="width:0"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">0/30</span><span class="chev">›</span></div>
+    <div class="mode"><div class="badge bl">EXP</div><div class="t"><b>Expert</b><div class="bar"><i style="width:0"></i></div></div><span class="num" style="font-size:12px;font-weight:700;color:#58675D">0/30</span><span class="chev">›</span></div>
+  </div>
+</div><div class="cap"><b>Yarım oyun yokken.</b> Continue kaybolur, Daily tek, alçak bir koyu şerit olur; paketler yukarı çıkar. Bugünün Daily'si çözüldüyse butonun yerinde süre ve tik görünür.</div></div>
+</div></body></html>

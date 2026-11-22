@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 import { useIsFocused } from '@react-navigation/native'
-import type { Parser } from '../../core/http'
-import type { Services } from '../services'
+import type { Parser } from '../core/http'
+import type { Services } from './services'
 export function usePlayerResource<T>(services: Services, path: string, parser: Parser<T>) {
   const runtime = useSyncExternalStore(services.runtime.subscribe, services.runtime.getSnapshot)
   const focused = useIsFocused(), ticket = useRef(0)

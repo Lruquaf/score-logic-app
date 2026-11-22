@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   slug: 'scorelogic-mobile',
   version: '0.1.0',
   scheme,
-  orientation: 'default',
+  orientation: 'portrait',
   userInterfaceStyle: 'light',
   platforms: process.env.MOBILE_DESIGN_STUDIO === 'true' ? ['ios', 'android', 'web'] : ['ios', 'android'],
   web: { bundler: 'metro', name: 'ScoreLogic Design Studio' },
@@ -21,7 +21,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     ...(buildNumber ? { buildNumber } : {}),
     ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
-    infoPlist: { ITSAppUsesNonExemptEncryption: false }
+    infoPlist: { ITSAppUsesNonExemptEncryption: false, CADisableMinimumFrameDurationOnPhone: true }
   },
   android: {
     package: identifier,

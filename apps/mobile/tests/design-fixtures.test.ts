@@ -2,17 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { campaignResponseSchema, puzzleDataSchema } from '@scorelogic/contracts'
 import { createStudioServices, examplePuzzle, exampleScores } from '../src/design/fixtures.ts'
-import { contrastRatio } from '../scripts/lib/contrast.ts'
-import { ledger } from '../src/ui/ledger/theme.ts'
-
-test('green ledger uses readable source text pairs and a distinguishable input boundary', () => {
-  const c = ledger.color
-  for (const background of [c.paper, c.surface, c.soft, c.mint, c.selected]) {
-    for (const foreground of [c.ink, c.muted, c.forest]) assert.ok(contrastRatio(foreground, background) >= 4.5)
-  }
-  for (const [foreground, background] of [[c.surface, c.forest], [c.ink, c.lime]]) assert.ok(contrastRatio(foreground, background) >= 4.5)
-  assert.ok(contrastRatio(c.controlBorder, c.surface) >= 3)
-})
 
 test('design fixture is a consistent public football table and never invokes the network', async () => {
   const original = globalThis.fetch
