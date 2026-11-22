@@ -1,29 +1,47 @@
-import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { IconButton, Txt } from '../../kit/index.ts'
-import { useReducedMotion } from '../../motion/useReducedMotion.ts'
+import { Button, IconButton, SheetScope, Txt, haptic, useToast } from '../../kit/index.ts'
+import { useReducedMotionPreference } from '../../motion/useReducedMotion.ts'
 import { checkedFeedback, twoPanelLayout } from '../../../core/game-view.ts'
+import type { GameState } from '../../../core/controller.ts'
 import { terminal } from '../../../core/puzzle.ts'
-import type { Draft, Puzzle } from '../../../core/types.ts'
+import type { Draft, Envelope, Puzzle, PuzzleData } from '../../../core/types.ts'
 import type { Services } from '../../services.ts'
 import { color, motion, radius, space } from '../../theme/tokens.ts'
+import { ConflictSheet } from '../states/ConflictSheet.tsx'
+import { checkToast } from './checkCopy.ts'
 import { Dock } from './Dock.tsx'
 import { FixtureRow } from './FixtureRow.tsx'
 import { ScoreboardBlock } from './ScoreboardBlock.tsx'
+import { HintSheet } from './sheets/HintSheet.tsx'
+import { MoreSheet } from './sheets/MoreSheet.tsx'
+import { NewAttemptConfirm, RevealConfirm } from './sheets/RevealConfirm.tsx'
 import { useBoardSelection } from './useBoardSelection.ts'
+import { usePendingSheet } from './usePendingSheet.ts'
 
 type Props = { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void; onOpenPack?: () => void }
 
 /** The opening stagger plays once per puzzle per app session (spec §9). */
 const openedPuzzles = new Set<string>()
+/** The stagger ends by 1 s (spec §9); after that the flag drops so a later preference change cannot replay it. */
+const ENTRANCE_MS = 1000
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function gameTitle(puzzle: Puzzle) {
   if (puzzle.mode === 'daily' && puzzle.dailyDate) { const [, month, day] = puzzle.dailyDate.split('-').map(Number); return `Daily · ${day} ${months[month - 1]}` }
   const pack = puzzle.campaignPack ?? ''
   return `${pack.charAt(0)}${pack.slice(1).toLowerCase()} · Level ${puzzle.campaignLevel}`
+}
+
+/** Why official actions (Hint, Check, Reveal, Analyze, new attempt) are unavailable right now, or null. */
+export function officialReason(state: GameState, draft: Draft) {
+  if (state.conflict) return 'Choose which board to keep first'
+  if (state.pending) return 'Waiting to confirm your last action'
+  if (state.offline) return 'Connect to the internet to use this'
+  if (state.loading || !draft.attemptId) return 'Starting your attempt…'
+  return null
 }
 
 export function GameScreen(props: Props) {
@@ -36,9 +54,10 @@ export function GameScreen(props: Props) {
 function GameBoard({ services, onSolved, onBack, puzzle, draft }: Props & { puzzle: Puzzle; draft: Draft }) {
   const { controller, lifecycle } = services
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  const toast = useToast()
   const { width, height, fontScale } = useWindowDimensions()
   const insets = useSafeAreaInsets()
-  const reduced = useReducedMotion()
+  const { reduced, resolved } = useReducedMotionPreference()
   const progress = state.data?.data.progress ?? null
   const finished = terminal(progress)
   const editBlocked = finished || Boolean(state.conflict) || state.loading || state.pending
@@ -46,17 +65,26 @@ function GameBoard({ services, onSolved, onBack, puzzle, draft }: Props & { puzz
   const { active, select, write, clear } = useBoardSelection(controller, puzzle, draft)
   const snapshot = draft.snapshot
   const filled = puzzle.matches.filter(match => snapshot.inputs[match.id]?.home != null && snapshot.inputs[match.id]?.away != null).length
+  const { sheet, open, close, run } = usePendingSheet(controller, state, puzzle.id, draft.attemptId)
+  const hintRef = useRef<React.ComponentRef<typeof View>>(null), moreRef = useRef<React.ComponentRef<typeof View>>(null)
 
-  // Entrance: stagger once per puzzle; any touch completes it; reduced motion gets one 150 ms fade.
+  // Entrance: stagger once per puzzle, only once the reduced-motion preference is known; any touch completes it;
+  // reduced motion gets one 150 ms fade.
   const [entrance, setEntrance] = useState(() => !openedPuzzles.has(puzzle.id))
   useEffect(() => { openedPuzzles.add(puzzle.id) }, [puzzle.id])
   const fade = useSharedValue(entrance ? 0 : 1)
   useEffect(() => {
+    if (!resolved) return
     if (entrance && reduced) { fade.set(0); fade.set(withTiming(1, { duration: 150, easing: Easing.bezier(...motion.easeOut) })) }
     else fade.set(1)
-  }, [entrance, reduced, fade])
+  }, [entrance, reduced, resolved, fade])
+  useEffect(() => {
+    if (!entrance || !resolved) return
+    const timer = setTimeout(() => setEntrance(false), ENTRANCE_MS)
+    return () => clearTimeout(timer)
+  }, [entrance, resolved])
   const fadeStyle = useAnimatedStyle(() => ({ opacity: fade.get() }))
-  const stagger = entrance && !reduced
+  const stagger = entrance && resolved && !reduced
 
   // Hand over to Solved only when the attempt turns SOLVED while this board is open.
   const status = progress?.currentAttempt?.status
@@ -65,6 +93,41 @@ function GameBoard({ services, onSolved, onBack, puzzle, draft }: Props & { puzz
     if (lastStatus.current === 'ACTIVE' && status === 'SOLVED') onSolved(puzzle.id)
     lastStatus.current = status
   }, [status, puzzle.id, onSolved])
+
+  // A command counts as confirmed when its pending flag clears together with a new server board
+  // (a rejection clears it without one). This covers replies, retries and foreground reconciliation alike.
+  const settling = useRef<{ type: GameState['pendingType']; data: Envelope<PuzzleData> | null } | null>(null)
+  useEffect(() => {
+    if (state.pending) { settling.current = { type: state.pendingType, data: state.data }; return }
+    const was = settling.current
+    settling.current = null
+    if (!was || state.error || state.data === was.data) return
+    if (was.type === 'hint') { haptic('light'); toast.show(state.notice || 'One score opened') }
+    else if (was.type === 'reveal') { haptic('medium'); if (state.notice) toast.show(state.notice) }
+    else if (was.type === 'submit' && state.checked && state.data?.data.progress?.currentAttempt?.status !== 'SOLVED') { haptic('error'); toast.show(checkToast(state.checked.feedback)) }
+  }, [state.pending, state.pendingType, state.data, state.error, state.notice, state.checked, toast])
+
+  // Conflict: its own sheet replaces any other; dismissing it leaves a way back.
+  const [conflictHidden, setConflictHidden] = useState(false)
+  const [resolving, setResolving] = useState(false)
+  useEffect(() => { if (state.conflict) close(); else setConflictHidden(false) }, [state.conflict, close])
+  const resolve = useCallback((choice: 'local' | 'server') => {
+    setResolving(true)
+    void controller.resolveConflict(choice).catch(() => undefined).finally(() => setResolving(false))
+  }, [controller])
+
+  const check = useCallback(() => { void controller.submit().catch(() => undefined) }, [controller])
+  // Studio fixtures can ask for one sheet or one Check on first show; never set outside the design studio.
+  const design = useRef(services.config.design)
+  useEffect(() => {
+    const wanted = design.current
+    design.current = undefined
+    if (wanted?.sheet) open(wanted.sheet)
+    if (wanted?.check) check()
+  }, [open, check])
+
+  const reason = officialReason(state, draft)
+  const playReason = reason ?? (finished ? 'This attempt has ended' : null)
 
   const twoPanels = twoPanelLayout(width, height, fontScale)
   const sticky = fontScale <= 1.3
@@ -81,39 +144,60 @@ function GameBoard({ services, onSolved, onBack, puzzle, draft }: Props & { puzz
       </View>
     </View>
   )
-  const dock = <Dock inputEnabled={active !== null && !editBlocked} onDigit={write} onClear={clear} />
+  const dock = <Dock inputEnabled={active !== null && !editBlocked} officialBlock={playReason} checking={state.busy === 'submit'} onDigit={write} onClear={clear}
+    onHint={() => open('hint')} onCheck={check} hintRef={hintRef} />
   const given = puzzle.initialRevealedMatches.length * 2
+  // A lost reply outside any sheet (Check) is retried from here; sheets carry their own retry.
+  const looseRetry = state.pending && Boolean(state.error) && sheet === null
+
+  const overlay = <>
+    <MoreSheet visible={sheet === 'more'} puzzle={puzzle} reasons={{ reveal: playReason, replay: reason, analyze: playReason }}
+      onReveal={() => open('reveal')} onReplay={() => open('replay')} onClose={close} returnFocus={moreRef} />
+    <RevealConfirm visible={sheet === 'reveal'} state={state} reason={playReason} onConfirm={() => { void run('reveal') }} onClose={close} returnFocus={moreRef} />
+    <NewAttemptConfirm visible={sheet === 'replay'} state={state} reason={reason} onConfirm={() => { void run('replay') }} onClose={close} returnFocus={moreRef} />
+    <HintSheet visible={sheet === 'hint'} state={state} hintsUsed={snapshot.hintsUsed} onUse={() => { void run('hint') }} onClose={close} returnFocus={hintRef} />
+    {/* Last, so its open report wins in SheetScope while another sheet is still leaving. */}
+    <ConflictSheet visible={Boolean(state.conflict) && !conflictHidden} error={state.conflict ? state.error : null} busy={resolving}
+      onKeepLocal={() => resolve('local')} onUseServer={() => resolve('server')} onClose={() => setConflictHidden(true)} />
+  </>
 
   return (
-    <Animated.View testID="game-screen" style={[styles.screen, fadeStyle]} onTouchStart={entrance ? () => setEntrance(false) : undefined}>
-      <View style={[styles.column, twoPanels && styles.wide]}>
-        <View style={[styles.header, { paddingTop: insets.top + space(2) }]}>
-          <IconButton icon="back" label="Back" onPress={onBack} />
-          <View style={styles.title}>
-            <Txt variant="title" accessibilityRole="header" numberOfLines={2}>{gameTitle(puzzle)}</Txt>
-            <Txt variant="body" color={color.muted}>{given} scores given</Txt>
-          </View>
-          {/* More sheet arrives with the game flows. */}
-          <IconButton icon="more" label="More" disabled onPress={() => undefined} />
-        </View>
-        {state.error ? <Txt variant="body" color={color.danger} accessibilityRole="alert" style={styles.error}>{state.error}</Txt> : null}
-        {twoPanels
-          ? <View testID="game-two-panel" style={styles.panels}>
-              <ScrollView style={styles.flex} contentContainerStyle={styles.content}>{block}</ScrollView>
-              <View style={styles.flex}>
-                <ScrollView testID="game-scroll" style={styles.flex} contentContainerStyle={styles.content}>{fixtures}</ScrollView>
-                {dock}
-              </View>
+    <SheetScope overlay={overlay}>
+      <Animated.View testID="game-screen" style={[styles.screen, fadeStyle]} onTouchStart={entrance ? () => setEntrance(false) : undefined}>
+        <View style={[styles.column, twoPanels && styles.wide]}>
+          <View style={[styles.header, { paddingTop: insets.top + space(2) }]}>
+            <IconButton icon="back" label="Back" onPress={onBack} />
+            <View style={styles.title}>
+              <Txt variant="title" accessibilityRole="header" numberOfLines={2}>{gameTitle(puzzle)}</Txt>
+              <Txt variant="body" color={color.muted}>{given} scores given</Txt>
             </View>
-          : <>
-              <ScrollView testID="game-scroll" style={styles.flex} stickyHeaderIndices={sticky ? [0] : undefined} contentContainerStyle={styles.scroll}>
-                <View style={styles.pinned}>{block}</View>
-                <View style={styles.below}>{fixtures}</View>
-              </ScrollView>
-              {dock}
-            </>}
-      </View>
-    </Animated.View>
+            <IconButton ref={moreRef} icon="more" label="More" onPress={() => open('more')} />
+          </View>
+          {state.error || (state.conflict && conflictHidden)
+            ? <View style={styles.status}>
+                {state.error ? <Txt variant="body" color={color.danger} accessibilityRole="alert">{state.error}</Txt> : null}
+                {looseRetry ? <Button title="Retry confirmation" variant="light" busy={Boolean(state.busy)} onPress={() => { void controller.retryPending().catch(() => undefined) }} /> : null}
+                {state.conflict && conflictHidden ? <Button title="Choose a board" variant="light" onPress={() => setConflictHidden(false)} /> : null}
+              </View>
+            : null}
+          {twoPanels
+            ? <View testID="game-two-panel" style={styles.panels}>
+                <ScrollView style={styles.flex} contentContainerStyle={styles.content}>{block}</ScrollView>
+                <View style={styles.flex}>
+                  <ScrollView testID="game-scroll" style={styles.flex} contentContainerStyle={styles.content}>{fixtures}</ScrollView>
+                  {dock}
+                </View>
+              </View>
+            : <>
+                <ScrollView testID="game-scroll" style={styles.flex} stickyHeaderIndices={sticky ? [0] : undefined} contentContainerStyle={styles.scroll}>
+                  <View style={styles.pinned}>{block}</View>
+                  <View style={styles.below}>{fixtures}</View>
+                </ScrollView>
+                {dock}
+              </>}
+        </View>
+      </Animated.View>
+    </SheetScope>
   )
 }
 
@@ -124,7 +208,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: space(3), paddingHorizontal: space(3), paddingBottom: space(2) },
   title: { flex: 1 },
-  error: { paddingHorizontal: space(4), paddingBottom: space(2) },
+  status: { paddingHorizontal: space(4), paddingBottom: space(2), gap: space(2) },
   panels: { flex: 1, flexDirection: 'row', gap: space(3) },
   content: { padding: space(3) },
   scroll: { paddingBottom: space(4) },

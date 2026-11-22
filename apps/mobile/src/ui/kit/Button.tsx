@@ -1,5 +1,5 @@
 import React from 'react'
-import { ActivityIndicator, StyleSheet } from 'react-native'
+import { ActivityIndicator, StyleSheet, type View } from 'react-native'
 import { space } from '../theme/tokens.ts'
 import { Icon, type IconName } from './Icon.tsx'
 import { Press3D, variantColors, type PressVariant } from './Press3D.tsx'
@@ -17,9 +17,9 @@ export function Button({ title, variant, onPress, disabled, busy, icon }: {
   )
 }
 
-export function IconButton({ icon, label, onPress, disabled }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
+export function IconButton({ icon, label, onPress, disabled, ref }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean; ref?: React.Ref<React.ComponentRef<typeof View>> }) {
   return (
-    <Press3D variant="light" onPress={onPress} disabled={disabled} accessibilityLabel={label} style={styles.square}>
+    <Press3D ref={ref} variant="light" onPress={onPress} disabled={disabled} accessibilityLabel={label} style={styles.square}>
       <Icon name={icon} size={22} />
     </Press3D>
   )

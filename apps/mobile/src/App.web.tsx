@@ -6,7 +6,7 @@ import { AppRoot } from './ui/navigation/RootStack'
 import { Placeholder } from './ui/screens/Placeholder'
 import { FullScreenState } from './ui/screens/states/FullScreenState'
 import { fontMap } from './ui/theme/fonts'
-import { createStudioServices, studioScreens, studioStates, type StudioScreen, type StudioState } from './design/fixtures'
+import { createStudioServices, gameScreens, studioScreens, studioStates, type StudioScreen, type StudioState } from './design/fixtures'
 import type { Services } from './ui/services'
 import './design/studio.css'
 
@@ -21,7 +21,7 @@ const deviceParam = Math.max(0, devices.findIndex(d => String(d.width) === param
 if (params.get('canvas') === '1' && reduceParam) AccessibilityInfo.isReduceMotionEnabled = async () => true
 
 /** Screens with a real shell route (or states that replace the whole shell) go through AppRoot; the rest show their placeholder. */
-const throughShell = (screen: StudioScreen, state: StudioState) => screen === 'Home' || screen === 'Game' || screen.startsWith('Stats') || state === 'session-gate' || state === 'offline'
+const throughShell = (screen: StudioScreen, state: StudioState) => screen === 'Home' || gameScreens.has(screen) || screen.startsWith('Stats') || state === 'session-gate' || state === 'offline' || state === 'conflict'
 
 function Canvas() {
   const [services, setServices] = useState<Services | null>(null), [error, setError] = useState<string | null>(null)

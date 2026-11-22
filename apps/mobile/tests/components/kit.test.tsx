@@ -104,6 +104,39 @@ test('Sheet backdrop press closes it', async () => {
   expect(onClose).toHaveBeenCalledTimes(1)
 })
 
+test('Sheet opens and closes where findNodeHandle and BackHandler are unsupported (web)', async () => {
+  const rn = require('react-native')
+  // Throw like react-native-web for the Sheet's own focus calls; gesture-handler and Reanimated jest paths still need a tag.
+  const handle = jest.spyOn(rn, 'findNodeHandle').mockImplementation(() => {
+    if (/react-native-(gesture-handler|reanimated)/.test(new Error().stack ?? '')) return 1
+    throw new Error('findNodeHandle is not supported on web.')
+  })
+  const back = jest.spyOn(rn.BackHandler, 'addEventListener').mockReturnValue(undefined)
+  jest.useFakeTimers()
+  try {
+    const ref = createRef<React.ComponentRef<typeof View>>()
+    const view = await render(<Harness visible={false} onClose={() => undefined} returnFocus={ref} />)
+    await view.rerender(<Harness visible onClose={() => undefined} returnFocus={ref} />)
+    expect(screen.getByRole('header', { name: 'Hint' })).toBeOnTheScreen()
+    await view.rerender(<Harness visible={false} onClose={() => undefined} returnFocus={ref} />)
+    await act(async () => { jest.advanceTimersByTime(250) })
+    expect(screen.queryByRole('header', { name: 'Hint' })).toBeNull()
+    await view.unmount()
+  } finally { handle.mockRestore(); back.mockRestore(); jest.useRealTimers() }
+})
+
+test('a Sheet open at mount ends opaque and in place once the reduced-motion preference resolves', async () => {
+  jest.useFakeTimers()
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValueOnce(false)
+  try {
+    const view = await render(<Sheet visible title="Conflict" onClose={() => undefined}><Text>Body</Text></Sheet>)
+    await act(async () => { jest.advanceTimersByTime(1000) })
+    // Both keys stay in the style in both modes, so a value set while the preference was unknown cannot stick (web keeps stale keys).
+    expect(screen.getByRole('header', { name: 'Conflict' }).parent!).toHaveAnimatedStyle({ opacity: 1, transform: [{ translateY: 0 }] })
+    await view.unmount()
+  } finally { jest.useRealTimers() }
+})
+
 function ToastButton() {
   const toast = useToast()
   return <Button title="Show" variant="light" onPress={() => toast.show('Saved')} />

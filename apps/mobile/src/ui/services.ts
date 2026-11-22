@@ -6,5 +6,9 @@ export interface Services {
   client: SessionClient
   runtime: MobileRuntime
   lifecycle: LifecycleCoordinator
-  config: { apiOrigin: string; webOrigin: string; scheme: string; supportUrl?: string; crashReporting?: boolean; buildId?: string }
+  config: {
+    apiOrigin: string; webOrigin: string; scheme: string; supportUrl?: string; crashReporting?: boolean; buildId?: string
+    /** Design studio only: open a game sheet or run Check once when the board first shows. */
+    design?: { sheet?: 'hint' | 'more' | 'reveal'; check?: boolean }
+  }
 }

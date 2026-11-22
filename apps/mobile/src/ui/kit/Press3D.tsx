@@ -1,5 +1,5 @@
 import React from 'react'
-import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native'
+import { Pressable, StyleSheet, type StyleProp, type View, type ViewStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { useReducedMotion } from '../motion/useReducedMotion.ts'
 import { color, motion, radius } from '../theme/tokens.ts'
@@ -25,10 +25,12 @@ export type Press3DProps = {
   testID?: string
   style?: StyleProp<ViewStyle>
   children: React.ReactNode
+  /** Host view of the pressable, e.g. so a Sheet can return focus to its opener. */
+  ref?: React.Ref<React.ComponentRef<typeof View>>
 }
 
 /** Pressable surface with a 4 px darker bottom edge and a 0.97 press scale (none under reduced motion). */
-export function Press3D({ onPress, variant, selected, disabled, accessibilityLabel, accessibilityHint, testID, style, children }: Press3DProps) {
+export function Press3D({ onPress, variant, selected, disabled, accessibilityLabel, accessibilityHint, testID, style, children, ref }: Press3DProps) {
   const reduced = useReducedMotion()
   const scale = useSharedValue(1)
   const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
@@ -36,6 +38,7 @@ export function Press3D({ onPress, variant, selected, disabled, accessibilityLab
   const palette = selected ? { bg: color.field, edge: color.fieldDeep, ink: color.card } : variantColors[variant]
   return (
     <Pressable
+      ref={ref}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}

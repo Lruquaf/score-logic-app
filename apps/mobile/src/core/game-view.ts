@@ -12,6 +12,12 @@ export function feedbackMarks(feedback: Feedback | null, matchId: string, side: 
     match: (feedback?.mode === 'WRONG_MATCH' && feedback.wrongMatchIds.includes(matchId)) || (feedback?.mode === 'EXACT_WRONG_OUTCOMES' && feedback.wrongOutcomeMatchIds.includes(matchId))
   }
 }
+/** Whole fixture row flagged after Check (WRONG_MATCH / EXACT_WRONG_OUTCOMES). */
+export function matchMarked(feedback: Feedback | null, matchId: string) { return feedbackMarks(feedback, matchId, 'home').match }
+/** Final Table team row flagged after Check; only CONSTRAINT_VIOLATIONS names teams. */
+export function teamMarked(feedback: Feedback | null, teamId: string) {
+  return feedback?.mode === 'CONSTRAINT_VIOLATIONS' && feedback.violations.some(item => item.teamId === teamId)
+}
 export function twoPanelLayout(width: number, height: number, fontScale: number) { return width >= 900 && height >= 650 && fontScale <= 1.2 }
 
 export type CellRef = { matchId: string; side: Side }

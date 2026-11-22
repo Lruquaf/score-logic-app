@@ -2,6 +2,7 @@ import React, { memo } from 'react'
 import { StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { Txt, useEntrance } from '../../kit/index.ts'
+import { teamMarked } from '../../../core/game-view.ts'
 import type { Feedback, Puzzle } from '../../../core/types.ts'
 import { color, space } from '../../theme/tokens.ts'
 
@@ -17,7 +18,7 @@ export const FinalTable = memo(function FinalTable({ puzzle, feedback, entrance 
         {columns.map(label => <Txt key={label} variant="label" color={color.boardLabel} maxFontSizeMultiplier={1.3} style={label === 'PTS' ? styles.pts : styles.num}>{label}</Txt>)}
       </View>
       {puzzle.standings.map((row, index) => <TableRow key={row.teamId} puzzle={puzzle} row={row} index={index} entrance={entrance}
-        flagged={feedback?.mode === 'CONSTRAINT_VIOLATIONS' && feedback.violations.some(item => item.teamId === row.teamId)} />)}
+        flagged={teamMarked(feedback, row.teamId)} />)}
     </View>
   )
 })

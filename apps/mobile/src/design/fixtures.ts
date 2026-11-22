@@ -12,6 +12,8 @@ export const studioStates = ['ready', 'loading', 'offline', 'section-error', 'up
 export type StudioState = typeof studioStates[number]
 export const studioScreens = ['Home', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'Help'] as const
 export type StudioScreen = typeof studioScreens[number]
+/** Studio screens that open the real game route (daily) through the shell. */
+export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm'])
 export const studioOrigin = 'https://design.scorelogic.invalid'
 export const exampleScores = [[2, 1], [1, 1], [0, 1], [3, 0], [2, 2], [0, 2]]
 const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
@@ -44,7 +46,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
   let user: SessionData = { user: { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
   await ports.vault.set('session', user)
-  await ports.vault.set('auth-return', screen === 'Game' ? { target: 'daily' } : { tab: screen.startsWith('Stats') ? 'Stats' : 'Home' })
+  await ports.vault.set('auth-return', gameScreens.has(screen) || state === 'conflict' ? { target: 'daily' } : { tab: screen.startsWith('Stats') ? 'Stats' : 'Home' })
   const catalog = packs.flatMap((pack, index) => Array.from({ length: 30 }, (_, level) => ({ id: `ckscorepuzzlecamp${String(index * 30 + level + 1).padStart(9, '0')}`, contentKey: `campaign:${pack.toLowerCase()}:${level + 1}`, campaignPack: pack, campaignLevel: level + 1, campaignOrder: index * 30 + level + 1, difficulty: 'EASY' as const, effectiveDifficulty: 'EASY' as const, isUnlocked: level < (index === 0 ? 9 : 1) })))
   const boards = new Map<string, { puzzle: PuzzlePublic; progress: PuzzleProgressEnvelope }>(), receipts = new Map<string, unknown>()
   function board(id: string) {
@@ -53,6 +55,8 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     if (!boards.has(id)) {
       const snapshot = emptySnapshot(puzzle), startedAt = new Date(Date.now() - 96_000).toISOString()
       snapshot.startedAt = startedAt; snapshot.inputs.m1.home = 1
+      // Check wrong: a full board with two wrong away scores (m1 and m4).
+      if (screen === 'Check wrong') Object.assign(snapshot.inputs, { m1: { home: 1, away: 2 }, m2: { home: 0, away: 1 }, m4: { home: 2, away: 0 }, m5: { home: 0, away: 2 } })
       const solved = screen.startsWith('Solved') || (item?.campaignPack === 'BEGINNER' && item.campaignLevel <= 8)
       if (solved) for (const [i, match] of puzzle.matches.entries()) snapshot.inputs[match.id] = { home: exampleScores[i][0], away: exampleScores[i][1] }
       const attempt = { id: rng.uuid(), kind: 'STANDARD' as const, status: solved ? 'SOLVED' as const : 'ACTIVE' as const, startedAt, completedAt: solved ? new Date().toISOString() : null, elapsedTimeSec: 96, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: solved ? 1 : 0 }
@@ -111,7 +115,9 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
       }
     }
     g.revision++
-    const result = { commandId: command.commandId, revision: g.revision, result: { progress: copy(g), ...(hint ? { hint } : {}), ...(isCorrect === undefined ? {} : { isCorrect, feedback: { mode: 'EXACT_WRONG_CELLS', message: isCorrect ? 'Every score adds up.' : 'Some scores need another look.', wrongMatchIds: [], wrongCells: [], wrongOutcomeMatchIds: [], errorCount: null, violations: [] } }) } }
+    // Design-only stand-in for the server's EXACT_WRONG_CELLS disclosure; it compares with the public example scores.
+    const wrongCells = command.type === 'submit' && !isCorrect ? current.puzzle.matches.flatMap((match, i) => (['home', 'away'] as const).filter((side, j) => g.currentState!.inputs[match.id][side] !== null && g.currentState!.inputs[match.id][side] !== exampleScores[i][j]).map(side => ({ matchId: match.id, side }))) : []
+    const result = { commandId: command.commandId, revision: g.revision, result: { progress: copy(g), ...(hint ? { hint } : {}), ...(isCorrect === undefined ? {} : { isCorrect, feedback: { mode: 'EXACT_WRONG_CELLS', message: isCorrect ? 'Every score adds up.' : '', wrongMatchIds: [], wrongCells, wrongOutcomeMatchIds: [], errorCount: null, violations: [] } }) } }
     receipts.set(command.commandId, result)
     return response(wrap(result))
   })
@@ -119,5 +125,14 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
   await runtime.start()
   if (state === 'session-gate') runtime.report(new ApiError(401, 'UNAUTHORIZED', 'Design example: your session expired.'))
   if (state === 'offline') { await controller.load('daily'); await runtime.resource('/puzzles/daily', { parse: value => value }); offline = true; runtime.setOnline(false) }
-  return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures' } }
+  if (state === 'conflict') {
+    // An unsynced local edit, then the saved board moves on (as if another device wrote): the next load asks for a choice.
+    await controller.load('daily')
+    controller.setScore('m1', 'away', '2')
+    await new Promise(resolve => setTimeout(resolve, 50))
+    board(examplePuzzle().id).progress.revision++
+    await controller.load('daily')
+  }
+  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' ? { check: true } : undefined
+  return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design } }
 }

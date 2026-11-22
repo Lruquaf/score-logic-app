@@ -1,6 +1,6 @@
 import React, { memo, useEffect, useRef } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
 import { Txt } from '../../kit/index.ts'
 import { useReducedMotion } from '../../motion/useReducedMotion.ts'
 import { color, motion, radius } from '../../theme/tokens.ts'
@@ -17,15 +17,21 @@ const looks: Record<CellState, { bg: string; line: string; ink: string }> = {
   wrong: { bg: color.dangerSoft, line: color.danger, ink: color.ink },
 }
 
-/** One score box, 40x46. Only entry/active/wrong cells are pressable; the digit settles in with a 140 ms scale. */
-export const ScoreCell = memo(function ScoreCell({ value, state, candidates, legacyNote, label, hint, onPress, disabled }: {
-  value: number | null; state: CellState; candidates: number[] | null; legacyNote: boolean; label: string; hint?: string; onPress: () => void; disabled?: boolean
+/** Spec §9: a hinted cell pulses once over 250 ms, a cell marked by Check over 200 ms; reduced motion keeps only the colour change. */
+const pulseMs: Partial<Record<CellState, number>> = { hint: 250, wrong: 200 }
+
+/**
+ * One score box, 40x46. Only entry/active/wrong cells are pressable; the digit settles in with a 140 ms scale.
+ * `selected` lets a wrong cell stay marked while it is the active cell.
+ */
+export const ScoreCell = memo(function ScoreCell({ value, state, selected = state === 'active', candidates, legacyNote, label, hint, onPress, disabled }: {
+  value: number | null; state: CellState; selected?: boolean; candidates: number[] | null; legacyNote: boolean; label: string; hint?: string; onPress: () => void; disabled?: boolean
 }) {
   const reduced = useReducedMotion()
   const look = looks[state]
   const editable = (state === 'entry' || state === 'active' || state === 'wrong') && !disabled
   const scale = useSharedValue(1), opacity = useSharedValue(1)
-  const previous = useRef(value)
+  const previous = useRef(value), previousState = useRef(state)
   useEffect(() => {
     if (previous.current === value) return
     previous.current = value
@@ -34,17 +40,25 @@ export const ScoreCell = memo(function ScoreCell({ value, state, candidates, leg
     opacity.set(0); opacity.set(withTiming(1, timing))
     if (!reduced) { scale.set(0.9); scale.set(withTiming(1, timing)) }
   }, [value, reduced, opacity, scale])
+  useEffect(() => {
+    if (previousState.current === state) return
+    previousState.current = state
+    const duration = pulseMs[state]
+    if (!duration || reduced) return
+    const easing = Easing.bezier(...motion.easeOut)
+    scale.set(withSequence(withTiming(1.12, { duration: duration * 0.4, easing }), withTiming(1, { duration: duration * 0.6, easing })))
+  }, [state, reduced, scale])
   const digit = useAnimatedStyle(() => ({ opacity: opacity.get(), transform: [{ scale: scale.get() }] }))
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      accessibilityState={{ disabled: !editable, selected: state === 'active' }}
+      accessibilityState={{ disabled: !editable, selected }}
       disabled={!editable}
       onPress={onPress}
       hitSlop={{ left: 4, right: 4, top: 1, bottom: 1 }}
-      style={[styles.cell, { backgroundColor: look.bg, borderColor: look.line }, state === 'active' && styles.ring]}
+      style={[styles.cell, { backgroundColor: look.bg, borderColor: look.line }, selected && styles.ring]}
     >
       {value !== null
         ? <Animated.View style={digit}><Txt variant="cell" color={look.ink} maxFontSizeMultiplier={1.3} importantForAccessibility="no">{value}</Txt></Animated.View>

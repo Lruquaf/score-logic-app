@@ -8,10 +8,13 @@ import { Keypad } from './Keypad.tsx'
 import { TenPlusPicker } from './TenPlusPicker.tsx'
 
 /**
- * Bottom dock: tools row (Notes, Erase, Hint, Check) above the keypad.
- * Notes, Hint and Check are visible but wired in later tasks; until then they stay disabled.
+ * Bottom dock: tools row (Notes, Erase, Hint, Check) above the keypad. Notes is wired in a later task.
+ * Hint and Check are official actions: `officialBlock` disables both and is spoken as their hint.
  */
-export function Dock({ inputEnabled, onDigit, onClear }: { inputEnabled: boolean; onDigit: (value: string) => void; onClear: () => void }) {
+export function Dock({ inputEnabled, officialBlock, checking, onDigit, onClear, onHint, onCheck, hintRef }: {
+  inputEnabled: boolean; officialBlock: string | null; checking: boolean; onDigit: (value: string) => void; onClear: () => void
+  onHint: () => void; onCheck: () => void; hintRef?: React.Ref<React.ComponentRef<typeof View>>
+}) {
   const insets = useSafeAreaInsets()
   const [picker, setPicker] = useState(false)
   useEffect(() => { if (!inputEnabled) setPicker(false) }, [inputEnabled])
@@ -20,8 +23,8 @@ export function Dock({ inputEnabled, onDigit, onClear }: { inputEnabled: boolean
       <View style={styles.tools}>
         <Tool icon="notes" label="Notes" variant="light" disabled onPress={() => undefined} />
         <Tool icon="erase" label="Erase" variant="light" disabled={!inputEnabled} onPress={onClear} />
-        <Tool icon="hint" label="Hint" variant="light" disabled onPress={() => undefined} />
-        <Tool icon="check" label="Check" variant="primary" disabled onPress={() => undefined} />
+        <Tool icon="hint" label="Hint" variant="light" disabled={officialBlock !== null} hint={officialBlock ?? undefined} onPress={onHint} toolRef={hintRef} />
+        <Tool icon="check" label="Check" variant="primary" disabled={officialBlock !== null || checking} hint={officialBlock ?? undefined} onPress={onCheck} />
       </View>
       {picker && inputEnabled
         ? <TenPlusPicker onPick={value => { setPicker(false); onDigit(value) }} onClose={() => setPicker(false)} />
@@ -30,11 +33,13 @@ export function Dock({ inputEnabled, onDigit, onClear }: { inputEnabled: boolean
   )
 }
 
-function Tool({ icon, label, variant, disabled, onPress }: { icon: IconName; label: string; variant: PressVariant; disabled: boolean; onPress: () => void }) {
+function Tool({ icon, label, variant, disabled, hint, onPress, toolRef }: {
+  icon: IconName; label: string; variant: PressVariant; disabled: boolean; hint?: string; onPress: () => void; toolRef?: React.Ref<React.ComponentRef<typeof View>>
+}) {
   const ink = variant === 'light' ? color.forest : variantColors[variant].ink
   return (
     <View style={styles.slot}>
-      <Press3D variant={variant} disabled={disabled} onPress={onPress} accessibilityLabel={label} style={[styles.tool, variant === 'light' && styles.lightEdge]}>
+      <Press3D ref={toolRef} variant={variant} disabled={disabled} onPress={onPress} accessibilityLabel={label} accessibilityHint={hint} style={[styles.tool, variant === 'light' && styles.lightEdge]}>
         <Icon name={icon} size={18} color={ink} />
         <Txt variant="label" color={ink} maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.toolLabel}>{label}</Txt>
       </Press3D>

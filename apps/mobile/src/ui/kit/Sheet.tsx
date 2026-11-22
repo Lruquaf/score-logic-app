@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, BackHandler, findNodeHandle, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { AccessibilityInfo, BackHandler, findNodeHandle, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { GestureDetector, GestureHandlerRootView, usePanGesture } from 'react-native-gesture-handler'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
@@ -68,8 +68,7 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
       fade.set(withTiming(1, { duration: reduced ? 150 : motion.press * 2, easing: Easing.bezier(...motion.easeOut) }))
       if (reduced) y.set(0)
       else y.set(withSpring(0, motion.sheet))
-      const handle = findNodeHandle(headingRef.current)
-      if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
+      focusNode(headingRef.current)
       wasVisible.current = true
       return
     }
@@ -87,14 +86,14 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
   useEffect(() => {
     if (mounted || !pendingReturn.current) return
     pendingReturn.current = false
-    const opener = findNodeHandle(returnFocus?.current ?? null)
-    if (opener != null) AccessibilityInfo.setAccessibilityFocus(opener)
+    focusNode(returnFocus?.current ?? null)
   }, [mounted, returnFocus])
 
   useEffect(() => {
     if (!visible) return
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true })
-    return () => sub.remove()
+    // react-native-web has no hardware back and returns no subscription.
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true }) as { remove(): void } | undefined
+    return () => sub?.remove()
   }, [visible, onClose])
 
   const pan = usePanGesture({
@@ -109,7 +108,8 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
   })
 
   const backdropStyle = useAnimatedStyle(() => ({ opacity: fade.get() }))
-  const sheetStyle = useAnimatedStyle(() => (reduced ? { opacity: fade.get() } : { transform: [{ translateY: y.get() }] }))
+  // Always return both keys: a key dropped when `reduced` flips would keep its last value (opacity 0 on web).
+  const sheetStyle = useAnimatedStyle(() => (reduced ? { opacity: fade.get(), transform: [{ translateY: 0 }] } : { opacity: 1, transform: [{ translateY: y.get() }] }))
 
   if (!visible && !mounted) return null
   return (
@@ -134,6 +134,21 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
 }
 
 type Text_ = React.ComponentRef<typeof Txt>
+
+/** Screen reader focus on native; DOM focus on web, where findNodeHandle is unsupported and throws. */
+function focusNode(node: unknown) {
+  if (!node) return
+  const dom = () => {
+    const element = node as { getAttribute?(name: string): string | null; setAttribute?(name: string, value: string): void; focus?(): void }
+    if (element.getAttribute?.('tabindex') == null) element.setAttribute?.('tabindex', '-1')
+    element.focus?.()
+  }
+  if (Platform.OS === 'web') { dom(); return }
+  try {
+    const handle = findNodeHandle(node as Parameters<typeof findNodeHandle>[0])
+    if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle)
+  } catch { dom() }
+}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

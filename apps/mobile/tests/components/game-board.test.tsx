@@ -51,7 +51,7 @@ async function game(id = 'ckscorepuzzledaily000000001') {
   await screen.findByTestId('game-screen')
   return { services, view, commands, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
 }
-// Labels follow spec §10 and name only the team, so Northbank's home cells in m1 and m2 share one; [0] is the first in fixture order.
+// Labels name the team and its opponent, so each score cell has a unique label.
 const cell = (label: string) => screen.getAllByRole('button', { name: label })[0]
 const draft = (h: { services: Services }) => h.services.controller.getSnapshot().draft!.snapshot.inputs
 
@@ -67,29 +67,29 @@ test('tapping a cell and pressing keypad 2 writes the score and moves focus to t
   const h = await game()
   try {
     expect(screen.getByRole('button', { name: '2' })).toBeDisabled()
-    await userEvent.press(cell('Northbank home score, empty, entered'))
-    expect(cell('Northbank home score, empty, entered')).toBeSelected()
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
+    expect(cell('Northbank home score against Rovers, empty, entered')).toBeSelected()
     await userEvent.press(screen.getByRole('button', { name: '2' }))
     expect(draft(h).m1.home).toBe(2)
-    expect(cell('Northbank home score, 2, entered')).not.toBeSelected()
-    expect(cell('Rovers away score, empty, entered')).toBeSelected()
+    expect(cell('Northbank home score against Rovers, 2, entered')).not.toBeSelected()
+    expect(cell('Rovers away score against Northbank, empty, entered')).toBeSelected()
   } finally { await h.close() }
 })
 
 test('backspace clears the active cell; given cells cannot be activated', async () => {
   const h = await game()
   try {
-    await userEvent.press(cell('Northbank home score, 2, given'))
-    expect(cell('Northbank home score, 2, given')).toBeDisabled()
+    await userEvent.press(cell('Northbank home score against Athletic, 2, given'))
+    expect(cell('Northbank home score against Athletic, 2, given')).toBeDisabled()
     expect(screen.getByRole('button', { name: '2' })).toBeDisabled()
-    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
     await userEvent.press(screen.getByRole('button', { name: '5' }))
-    await userEvent.press(cell('Northbank home score, 5, entered'))
+    await userEvent.press(cell('Northbank home score against Rovers, 5, entered'))
     await userEvent.press(screen.getByRole('button', { name: 'Clear score' }))
     expect(draft(h).m1.home).toBeNull()
-    expect(cell('Northbank home score, empty, entered')).toBeSelected()
+    expect(cell('Northbank home score against Rovers, empty, entered')).toBeSelected()
     await userEvent.press(screen.getByRole('button', { name: '3' }))
-    await userEvent.press(cell('Northbank home score, 3, entered'))
+    await userEvent.press(cell('Northbank home score against Rovers, 3, entered'))
     await userEvent.press(screen.getByRole('button', { name: 'Erase' }))
     expect(draft(h).m1.home).toBeNull()
   } finally { await h.close() }
@@ -99,7 +99,7 @@ test('10+ opens a picker for 10–19 and rejects 20', async () => {
   const h = await game()
   try {
     expect(screen.getByRole('button', { name: '10 or more' })).toBeDisabled()
-    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
     await userEvent.press(screen.getByRole('button', { name: '10 or more' }))
     for (let value = 10; value <= 19; value++) expect(screen.getByRole('button', { name: String(value) })).toBeVisible()
     expect(screen.queryByRole('button', { name: '20' })).toBeNull()
@@ -116,11 +116,12 @@ test('10+ opens a picker for 10–19 and rejects 20', async () => {
 test('score cells distinguish empty and zero in their accessibility label', async () => {
   const h = await game()
   try {
-    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
     await userEvent.press(screen.getByRole('button', { name: '0' }))
     expect(draft(h).m1.home).toBe(0)
-    expect(cell('Northbank home score, 0, entered')).toBeVisible()
-    expect(screen.getAllByRole('button', { name: 'Northbank home score, empty, entered' })).toHaveLength(1)
+    expect(cell('Northbank home score against Rovers, 0, entered')).toBeVisible()
+    expect(screen.queryAllByRole('button', { name: 'Northbank home score against Rovers, empty, entered' })).toHaveLength(0)
+    expect(cell('Northbank home score against United, empty, entered')).toBeVisible()
   } finally { await h.close() }
 })
 
@@ -133,7 +134,7 @@ test('at fontScale 2 the scoreboard block is not sticky and digits cap their mul
     expect(screen.getByTestId('game-scroll').props.stickyHeaderIndices).toEqual([0])
     await act(async () => { Dimensions.set({ window: { ...window, fontScale: 2 }, screen: device }) })
     expect(screen.getByTestId('game-scroll').props.stickyHeaderIndices ?? []).toEqual([])
-    expect(within(cell('Northbank home score, 2, given')).getByText('2').props.maxFontSizeMultiplier).toBe(1.3)
+    expect(within(cell('Northbank home score against Athletic, 2, given')).getByText('2').props.maxFontSizeMultiplier).toBe(1.3)
     expect(within(screen.getByRole('button', { name: '7' })).getByText('7').props.maxFontSizeMultiplier).toBe(1.3)
   } finally { await act(async () => { Dimensions.set({ window, screen: device }) }); await h.close() }
 })
@@ -157,7 +158,7 @@ test('tablet resize and fold-sized reflow preserve the current draft and attempt
   const window = Dimensions.get('window'), device = Dimensions.get('screen')
   const h = await game()
   try {
-    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
     await userEvent.press(screen.getByRole('button', { name: '9' }))
     await act(async () => { await h.services.controller.onBackground() })
     const attempt = h.services.controller.getSnapshot().draft!.attemptId, writes = h.commands.length
@@ -167,7 +168,7 @@ test('tablet resize and fold-sized reflow preserve the current draft and attempt
       const current = h.services.controller.getSnapshot().draft!
       expect(current.attemptId).toBe(attempt); expect(current.snapshot.inputs.m1.home).toBe(9)
       expect(h.services.controller.getSnapshot().localSaved).toBe(true)
-      expect(cell('Northbank home score, 9, entered')).toBeVisible()
+      expect(cell('Northbank home score against Rovers, 9, entered')).toBeVisible()
     }
     expect(h.commands).toHaveLength(writes)
   } finally { await act(async () => { Dimensions.set({ window, screen: device }) }); await h.close() }
@@ -189,6 +190,23 @@ test('first open plays the entrance once; reopening the same puzzle does not', a
     await userEvent.press(screen.getByRole('button', { name: "Today's puzzle" }))
     await screen.findByTestId('game-screen')
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    expect(mockEntrance).toHaveBeenCalled()
+    expect(mockEntrance.mock.calls.every(call => call[2] === false)).toBe(true)
+  } finally { await h.close() }
+})
+
+test('the entrance waits for the reduced-motion preference and ends after the stagger', async () => {
+  let resolve: (value: boolean) => void = () => undefined
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(new Promise<boolean>(done => { resolve = done }))
+  mockEntrance.mockClear()
+  const h = await game('ckscorepuzzledaily000000043')
+  try {
+    // Unknown preference: nothing staggers yet, so a reduced-motion user never sees the slide.
+    expect(mockEntrance.mock.calls.some(call => call[2] === true)).toBe(false)
+    await act(async () => { resolve(false) })
+    await waitFor(() => expect(mockEntrance.mock.calls.some(call => call[2] === true)).toBe(true))
+    mockEntrance.mockClear()
+    await act(async () => { await new Promise(done => setTimeout(done, 1100)) })
     expect(mockEntrance).toHaveBeenCalled()
     expect(mockEntrance.mock.calls.every(call => call[2] === false)).toBe(true)
   } finally { await h.close() }
