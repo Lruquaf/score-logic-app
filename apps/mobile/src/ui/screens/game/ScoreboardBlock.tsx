@@ -12,8 +12,10 @@ import { FinalTable } from './FinalTable.tsx'
 const board = { backgroundColor: gradient.board[1], experimental_backgroundImage: `linear-gradient(${gradient.board[0]}, ${gradient.board[1]})` } as ViewStyle
 
 /** T3: one scoreboard object. TIME / FILLED / HINTS on the dark gradient, the Final Table directly below. */
-export const ScoreboardBlock = memo(function ScoreboardBlock({ puzzle, feedback, filled, hints, controller, lifecycle, entrance }: {
+export const ScoreboardBlock = memo(function ScoreboardBlock({ puzzle, feedback, filled, hints, controller, lifecycle, entrance, analysis }: {
   puzzle: Puzzle; feedback: Feedback | null; filled: number; hints: number; controller: PuzzleController; lifecycle: LifecycleCoordinator; entrance: boolean
+  /** Analyze mode: replaces the Final Table in place (status line + analysis table). */
+  analysis?: React.ReactNode
 }) {
   const enter = useEntrance('block', 0, entrance)
   return (
@@ -26,7 +28,7 @@ export const ScoreboardBlock = memo(function ScoreboardBlock({ puzzle, feedback,
         <Stat label="Filled" value={`${filled}/${puzzle.matches.length}`} spoken={`Filled ${filled} of ${puzzle.matches.length} fixtures`} />
         <Stat label="Hints" value={String(hints)} spoken={`Hints used ${hints}`} />
       </View>
-      <FinalTable puzzle={puzzle} feedback={feedback} entrance={entrance} />
+      {analysis ?? <FinalTable puzzle={puzzle} feedback={feedback} entrance={entrance} />}
     </Animated.View>
   )
 })

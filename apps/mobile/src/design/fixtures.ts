@@ -13,7 +13,7 @@ export type StudioState = typeof studioStates[number]
 export const studioScreens = ['Home', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'Help'] as const
 export type StudioScreen = typeof studioScreens[number]
 /** Studio screens that open the real game route (daily) through the shell. */
-export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
+export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
 export const studioOrigin = 'https://design.scorelogic.invalid'
 export const exampleScores = [[2, 1], [1, 1], [0, 1], [3, 0], [2, 2], [0, 2]]
 const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
@@ -26,6 +26,35 @@ export function examplePuzzle(id = 'ckscorepuzzledaily000000001'): PuzzlePublic 
   const matches = [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]].map(([h, a], i) => ({ id: `m${i}`, homeTeamId: `t${h}`, awayTeamId: `t${a}` }))
   const standings = [[3, 2, 1, 0, 5, 2, 7], [1, 1, 1, 1, 6, 4, 4], [0, 1, 1, 1, 3, 3, 4], [2, 0, 1, 2, 1, 6, 1]].map(([team, won, drawn, lost, gf, ga, points], i) => ({ teamId: `t${team}`, position: i + 1, played: 3, won, drawn, lost, goalsFor: gf, goalsAgainst: ga, goalDiff: gf - ga, points }))
   return { id, mode: 'daily', dailyDate: '2026-11-20', campaignPack: null, campaignLevel: null, campaignOrder: null, difficulty: 'MEDIUM', effectiveDifficulty: 'MEDIUM', inferenceSteps: 4, tableDifficultyScore: 36, presentationDifficultyScore: 28, effectiveDifficultyScore: 32, solutionCount: 1, teams, matches, standings, initialRevealedMatches: [0, 3].map(i => ({ ...matches[i], homeScore: exampleScores[i][0], awayScore: exampleScores[i][1] })) }
+}
+type Metrics = { played: number; won: number; drawn: number; lost: number; goalsFor: number; goalsAgainst: number; points: number }
+/**
+ * Design-only stand-in for the server's Analyze metrics: what the complete fixtures (given or entered) add to each team,
+ * and what is left of the public Final Table. It never solves; satisfiability is whatever the caller asks for.
+ */
+type AnalysisPuzzle = Pick<PuzzlePublic, 'teams' | 'matches' | 'standings' | 'campaignLevel'> & { campaignPack: string | null; initialRevealedMatches: { id: string; homeScore: number; awayScore: number }[] }
+export function exampleAnalysis(puzzle: AnalysisPuzzle, inputs: Record<string, { home: number | null; away: number | null }>, status: 'SAT' | 'UNSAT' | 'UNKNOWN' = 'SAT', issues: string[] = []) {
+  const zero = (): Metrics => ({ played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, points: 0 })
+  const entered = new Map(puzzle.teams.map(team => [team.id, zero()]))
+  let completed = 0, partial = 0
+  for (const match of puzzle.matches) {
+    const given = puzzle.initialRevealedMatches.find(item => item.id === match.id)
+    const home = given?.homeScore ?? inputs[match.id]?.home ?? null, away = given?.awayScore ?? inputs[match.id]?.away ?? null
+    if (home === null || away === null) { if (home !== null || away !== null) partial++; continue }
+    completed++
+    for (const [teamId, scored, conceded] of [[match.homeTeamId, home, away], [match.awayTeamId, away, home]] as const) {
+      const row = entered.get(teamId)!
+      row.played++; row.goalsFor += scored; row.goalsAgainst += conceded
+      if (scored > conceded) { row.won++; row.points += 3 } else if (scored === conceded) { row.drawn++; row.points++ } else row.lost++
+    }
+  }
+  const teams = puzzle.standings.map(({ teamId, played, won, drawn, lost, goalsFor, goalsAgainst, points }) => {
+    const target: Metrics = { played, won, drawn, lost, goalsFor, goalsAgainst, points }, done = entered.get(teamId)!
+    const remaining = Object.fromEntries(Object.entries(target).map(([metric, value]) => [metric, value - done[metric as keyof Metrics]])) as Metrics
+    return { teamId, target, entered: done, remaining }
+  })
+  const mode = puzzle.campaignPack === 'BEGINNER' && (puzzle.campaignLevel ?? 0) <= 3 ? 'GUIDED' as const : 'ASSISTED' as const
+  return { mode, analysis: { completedMatchCount: completed, partialMatchCount: partial, remainingMatchCount: puzzle.matches.length - completed - partial, fixedCellCount: puzzle.initialRevealedMatches.length * 2, teams, violations: [], issues: issues.map(message => ({ code: 'LOCAL_OVERFLOW' as const, severity: 'warning' as const, message })), satisfiability: { status, terminationReason: status === 'UNKNOWN' ? 'TIMEOUT' as const : 'EXHAUSTED' as const, exhaustive: status !== 'UNKNOWN', completionExists: status === 'UNKNOWN' ? null : status === 'SAT' } } }
 }
 function memoryPorts() {
   const values = new Map<string, unknown>(), drafts = new Map<string, Draft>(), puzzles = new Map<string, Envelope<{ puzzle: PuzzlePublic; progress: Progress | null }>>(), commands = new Map<string, PendingCommand>(), resources = new Map<string, unknown>(), archives: Draft[] = []
@@ -46,7 +75,8 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
   let user: SessionData = { user: { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
   await ports.vault.set('session', user)
-  await ports.vault.set('auth-return', gameScreens.has(screen) || state === 'conflict' ? { target: 'daily' } : { tab: screen.startsWith('Stats') ? 'Stats' : 'Home' })
+  // Game+Analyze opens Beginner level 9 (Assisted analysis); the other game screens open the daily.
+  await ports.vault.set('auth-return', screen === 'Game+Analyze' ? { target: 'ckscorepuzzlecamp000000009' } : gameScreens.has(screen) || state === 'conflict' ? { target: 'daily' } : { tab: screen.startsWith('Stats') ? 'Stats' : 'Home' })
   const catalog = packs.flatMap((pack, index) => Array.from({ length: 30 }, (_, level) => ({ id: `ckscorepuzzlecamp${String(index * 30 + level + 1).padStart(9, '0')}`, contentKey: `campaign:${pack.toLowerCase()}:${level + 1}`, campaignPack: pack, campaignLevel: level + 1, campaignOrder: index * 30 + level + 1, difficulty: 'EASY' as const, effectiveDifficulty: 'EASY' as const, isUnlocked: level < (index === 0 ? 9 : 1) })))
   const boards = new Map<string, { puzzle: PuzzlePublic; progress: PuzzleProgressEnvelope }>(), receipts = new Map<string, unknown>()
   function board(id: string) {
@@ -58,6 +88,8 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
       // Check wrong: a full board with two wrong away scores (m1 and m4).
       if (screen === 'Check wrong') Object.assign(snapshot.inputs, { m1: { home: 1, away: 2 }, m2: { home: 0, away: 1 }, m4: { home: 2, away: 0 }, m5: { home: 0, away: 2 } })
       // Game+Notes: pencil candidates on three cells (one with a 10+ mark) and one legacy free-text note.
+      // Game+Analyze: Northbank 5-0 Rovers is too many goals for Northbank (over), Athletic's single win is already done (done).
+      if (screen === 'Game+Analyze' && item?.campaignLevel === 9) snapshot.inputs.m1 = { home: 5, away: 0 }
       if (screen === 'Game+Notes') snapshot.notes = { m1: { home: '', away: '2,3', match: '' }, m2: { home: '0,1,2', away: '', match: '' }, m4: { home: '', away: '2,12', match: '' }, m5: { home: 'maybe 2', away: '', match: '' } }
       // 'Solved' opens a full, correct board and runs Check once, so the real Solved route shows. 'Solved (revealed)' opens an already revealed board.
       const solved = item?.campaignPack === 'BEGINNER' && item.campaignLevel <= 8
@@ -89,10 +121,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     if (path === '/user/progress') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, progress: { totalStarted: screen === 'Stats empty' ? 0 : 3, totalCompleted: 0, byStatus: { IN_PROGRESS: screen === 'Stats empty' ? 0 : 3, COMPLETED: 0, ABANDONED: 0 }, entries: [], pageInfo: { limit: 6, hasMore: false, nextCursor: null } } }))
     const id = path === '/puzzles/daily' ? examplePuzzle().id : path.split('/')[2], current = board(id)
     if (path.includes('/commands/')) return receipts.has(path.split('/').at(-1)!) ? response(wrap(receipts.get(path.split('/').at(-1)!))) : response({ error: { code: 'NOT_FOUND', message: 'No receipt.' } }, 404)
-    if (path.endsWith('/analyze')) {
-      const metrics = { played: 3, won: 1, drawn: 1, lost: 1, goalsFor: 3, goalsAgainst: 3, points: 4 }
-      return response(wrap({ mode: 'GUIDED', analysis: { completedMatchCount: 2, partialMatchCount: 1, remainingMatchCount: 3, fixedCellCount: 4, teams: current.puzzle.teams.map(team => ({ teamId: team.id, target: metrics, entered: { ...metrics, played: 1 }, remaining: { ...metrics, played: 2 } })), violations: [], issues: [], satisfiability: { status: 'SAT', terminationReason: 'EXHAUSTED', exhaustive: true, completionExists: true } } }))
-    }
+    if (path.endsWith('/analyze')) return response(wrap(exampleAnalysis(current.puzzle, JSON.parse(String(request?.body)).inputs)))
     if (!path.endsWith('/commands')) return response(wrap(current))
     const command = puzzleCommandSchema.parse(JSON.parse(String(request?.body))), g = current.progress
     if (receipts.has(command.commandId)) return response(wrap(receipts.get(command.commandId)))
@@ -138,6 +167,6 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     board(examplePuzzle().id).progress.revision++
     await controller.load('daily')
   }
-  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : undefined
+  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : undefined
   return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design } }
 }

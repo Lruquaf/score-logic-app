@@ -7,21 +7,28 @@ import type { Feedback, Puzzle } from '../../../core/types.ts'
 import { color, space } from '../../theme/tokens.ts'
 
 // GD is left out on purpose: GF and GA are what the solver needs, GD follows from them (spec §8.4).
-const columns = ['P', 'W', 'D', 'L', 'GF', 'GA', 'PTS'] as const
+export const columns = ['P', 'W', 'D', 'L', 'GF', 'GA', 'PTS'] as const
 
 /** Final Table rows of the T3 block: dark header, white rows. Fixed reference; it never changes while scores are entered. */
 export const FinalTable = memo(function FinalTable({ puzzle, feedback, entrance = false }: { puzzle: Puzzle; feedback: Feedback | null; entrance?: boolean }) {
   return (
-    <View>
-      <View style={styles.head} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Txt variant="label" color={color.boardLabel} maxFontSizeMultiplier={1.3} style={styles.team}>Club</Txt>
-        {columns.map(label => <Txt key={label} variant="label" color={color.boardLabel} maxFontSizeMultiplier={1.3} style={label === 'PTS' ? styles.pts : styles.num}>{label}</Txt>)}
-      </View>
+    <View testID="final-table">
+      <TableHead />
       {puzzle.standings.map((row, index) => <TableRow key={row.teamId} puzzle={puzzle} row={row} index={index} entrance={entrance}
         flagged={teamMarked(feedback, row.teamId)} />)}
     </View>
   )
 })
+
+/** Dark column header, shared with AnalysisTable. */
+export function TableHead() {
+  return (
+    <View style={styles.head} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Txt variant="label" color={color.boardLabel} maxFontSizeMultiplier={1.3} style={styles.team}>Club</Txt>
+      {columns.map(label => <Txt key={label} variant="label" color={color.boardLabel} maxFontSizeMultiplier={1.3} style={label === 'PTS' ? styles.pts : styles.num}>{label}</Txt>)}
+    </View>
+  )
+}
 
 function TableRow({ puzzle, row, index, entrance, flagged }: { puzzle: Puzzle; row: Puzzle['standings'][number]; index: number; entrance: boolean; flagged: boolean }) {
   const enter = useEntrance('table', index, entrance)
@@ -50,3 +57,5 @@ const styles = StyleSheet.create({
   pts: { flex: 1, textAlign: 'center' },
   tabular: { fontVariant: ['tabular-nums'] },
 })
+/** Shared with AnalysisTable so switching tables causes no layout shift. */
+export { styles as tableStyles }

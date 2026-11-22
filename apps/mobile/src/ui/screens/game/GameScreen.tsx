@@ -4,7 +4,8 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from '
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton, SheetScope, Txt, haptic, useToast } from '../../kit/index.ts'
 import { useReducedMotionPreference } from '../../motion/useReducedMotion.ts'
-import { checkedFeedback, twoPanelLayout } from '../../../core/game-view.ts'
+import { analyzeModeFor } from '@scorelogic/contracts'
+import { boardKey, boardVerdict, checkedFeedback, twoPanelLayout } from '../../../core/game-view.ts'
 import type { GameState } from '../../../core/controller.ts'
 import { terminal } from '../../../core/puzzle.ts'
 import type { Draft, Envelope, Puzzle, PuzzleData } from '../../../core/types.ts'
@@ -12,6 +13,8 @@ import type { Services } from '../../services.ts'
 import { color, motion, radius, space } from '../../theme/tokens.ts'
 import { ConflictSheet } from '../states/ConflictSheet.tsx'
 import { checkToast } from './checkCopy.ts'
+import { AnalysisStatus } from './AnalysisStatus.tsx'
+import { AnalysisTable } from './AnalysisTable.tsx'
 import { WithNextLevel } from '../solved/NextLevel.tsx'
 import { Dock } from './Dock.tsx'
 import { FixtureRow } from './FixtureRow.tsx'
@@ -127,14 +130,36 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
     if (wanted?.sheet) open(wanted.sheet)
     if (wanted?.check) check()
     if (wanted?.notes) toggleNotes()
-  }, [open, check, toggleNotes])
+    if (wanted?.analyze) controller.setAutoAnalysis(true)
+  }, [open, check, toggleNotes, controller])
 
   const reason = officialReason(state, draft)
   const playReason = reason ?? (finished ? 'This attempt has ended' : null)
 
+  // Analyze mode (spec §8.6): the Final Table turns into the analysis table in place. Numbers refresh live;
+  // satisfiability shows only after "Check board", for that board, and hides on the next score change.
+  const analyzeMode = analyzeModeFor(puzzle)
+  const analysisOn = state.autoAnalysis && analyzeMode !== null && !finished
+  useEffect(() => () => controller.setAutoAnalysis(false), [controller])
+  useEffect(() => { if (finished && state.autoAnalysis) controller.setAutoAnalysis(false) }, [finished, state.autoAnalysis, controller])
+  const currentKey = boardKey(puzzle, snapshot.inputs)
+  const [checkedKey, setCheckedKey] = useState<string | null>(null)
+  useEffect(() => { setCheckedKey(key => key === currentKey ? key : null) }, [currentKey])
+  const verdict = analysisOn && checkedKey === currentKey ? boardVerdict(state.analysis, currentKey) : null
+  const checkBoard = useCallback(() => {
+    setCheckedKey(currentKey)
+    if (state.analysis?.key !== currentKey) controller.requestAnalysis()
+  }, [controller, currentKey, state.analysis])
+  const toggleAnalysis = useCallback(() => { close(); setCheckedKey(null); controller.setAutoAnalysis(!controller.getSnapshot().autoAnalysis) }, [close, controller])
+  const analysisView = analysisOn && analyzeMode ? <>
+    <AnalysisStatus mode={analyzeMode} analyzing={state.analyzing} paused={state.offline ? 'offline' : state.analysisPaused} verdict={verdict}
+      onCheck={checkBoard} onDone={() => { setCheckedKey(null); controller.setAutoAnalysis(false) }} />
+    <AnalysisTable puzzle={puzzle} teams={state.analysis?.data.analysis.teams ?? null} />
+  </> : undefined
+
   const twoPanels = twoPanelLayout(width, height, fontScale)
   const sticky = fontScale <= 1.3
-  const block = <ScoreboardBlock puzzle={puzzle} feedback={feedback} filled={filled} hints={snapshot.hintsUsed} controller={controller} lifecycle={lifecycle} entrance={stagger} />
+  const block = <ScoreboardBlock puzzle={puzzle} feedback={feedback} filled={filled} hints={snapshot.hintsUsed} controller={controller} lifecycle={lifecycle} entrance={stagger} analysis={analysisView} />
   const fixtures = (
     <View>
       <View style={styles.section} accessibilityRole="header">
@@ -158,7 +183,7 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
   const looseRetry = state.pending && Boolean(state.error) && sheet === null
 
   const overlay = <>
-    <MoreSheet visible={sheet === 'more'} puzzle={puzzle} reasons={{ reveal: playReason, replay: reason, analyze: playReason }}
+    <MoreSheet visible={sheet === 'more'} puzzle={puzzle} reasons={{ reveal: playReason, replay: reason, analyze: playReason }} analyzing={analysisOn} onAnalyze={toggleAnalysis}
       onReveal={() => open('reveal')} onReplay={() => open('replay')} onClose={close} returnFocus={moreRef} />
     <RevealConfirm visible={sheet === 'reveal'} state={state} reason={playReason} onConfirm={() => { void run('reveal') }} onClose={close} returnFocus={moreRef} />
     <NewAttemptConfirm visible={sheet === 'replay'} state={state} reason={reason} onConfirm={() => { void run('replay') }} onClose={close} returnFocus={moreRef} />

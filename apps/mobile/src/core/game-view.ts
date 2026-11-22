@@ -1,4 +1,4 @@
-import type { Draft, Feedback, Puzzle, Scores, Side, Snapshot } from './types.ts'
+import type { BoardAnalysis, Draft, Feedback, Puzzle, Scores, Side, Snapshot } from './types.ts'
 import { source } from './puzzle.ts'
 export interface CheckedBoard { owner: string; puzzleId: string; attemptId: string | null; key: string; feedback: Feedback }
 export function boardKey(puzzle: Puzzle, inputs: Scores) { return JSON.stringify(puzzle.matches.map(match => [match.id, inputs[match.id]?.home ?? null, inputs[match.id]?.away ?? null])) }
@@ -30,4 +30,18 @@ export function nextEditableCell(puzzle: Puzzle, snapshot: Snapshot, from: CellR
     if (source(puzzle, snapshot, cell.matchId, cell.side) === 'entry' && (snapshot.inputs[cell.matchId]?.[cell.side] ?? null) === null) return cell
   }
   return null
+}
+
+export type AnalysisTeam = BoardAnalysis['analysis']['teams'][number]
+export type AnalysisMetric = 'played' | 'won' | 'drawn' | 'lost' | 'goalsFor' | 'goalsAgainst' | 'points'
+/** One Analyze table cell: the target, what is left after the entered scores, and how to draw it. */
+export function analysisCell(team: AnalysisTeam, metric: AnalysisMetric) {
+  const target = team.target[metric], remaining = team.remaining[metric], struck = team.entered[metric] !== 0
+  const tone: 'none' | 'done' | 'over' = !struck ? 'none' : remaining === 0 ? 'done' : remaining < 0 ? 'over' : 'none'
+  return { target, remaining, struck, tone }
+}
+/** Satisfiability for the board that was analyzed; null when the result belongs to another board. */
+export function boardVerdict(analysis: { key: string; data: BoardAnalysis } | null, currentKey: string) {
+  if (!analysis || analysis.key !== currentKey) return null
+  return { status: analysis.data.analysis.satisfiability.status, issues: analysis.data.analysis.issues.map(issue => issue.message) }
 }

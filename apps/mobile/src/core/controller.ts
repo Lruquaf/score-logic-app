@@ -25,6 +25,10 @@ export interface GameState {
   analysis: { key: string; data: BoardAnalysis } | null
   analyzing: boolean
   analysisError: string | null
+  /** Analyze mode: the board is re-analyzed automatically after score changes (spec §5.3, §8.6). */
+  autoAnalysis: boolean
+  /** Why automatic analysis is waiting: rate limited (429) or offline. */
+  analysisPaused: 'rate' | 'offline' | null
 }
 
 function entriesEqual(a: Draft, payload: Record<string, unknown>) {
@@ -50,7 +54,15 @@ export class PuzzleController {
   private clock = new ServerClock()
   private queuedTarget: string | null = null
   private saveTimer: ReturnType<typeof setTimeout> | undefined
-  private state: GameState = { identity: null, data: null, draft: null, loading: false, localSaved: true, offline: false, busy: null, pending: false, pendingType: null, error: null, failure: null, notice: null, conflict: null, checked: null, analysis: null, analyzing: false, analysisError: null }
+  /** Auto-analysis timing: debounce after a change, minimum gap between request starts, pause after a 429. */
+  analysisTiming = { debounce: 600, gap: 3000, ratePause: 60_000 }
+  private analysisTimer: ReturnType<typeof setTimeout> | undefined
+  private rateTimer: ReturnType<typeof setTimeout> | undefined
+  private autoInFlight: string | null = null
+  private autoFollowUp = false
+  private autoSuperseded = -1
+  private lastAnalysisStart = -Infinity
+  private state: GameState = { identity: null, data: null, draft: null, loading: false, localSaved: true, offline: false, busy: null, pending: false, pendingType: null, error: null, failure: null, notice: null, conflict: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }
   constructor(client: SessionClient, store: DraftStore, random: RandomSource) { this.client = client; this.store = store; this.random = random }
   subscribe = (callback: () => void) => { this.listeners.add(callback); return () => { this.listeners.delete(callback) } }
   getSnapshot = () => this.state
@@ -68,14 +80,14 @@ export class PuzzleController {
     const generation = ++this.generation
     const changedTarget = this.target !== target
     this.target = target
-    if (changedTarget) { this.analysisTicket++; this.publish({ data: null, draft: null, notice: null, checked: null, analysis: null, analyzing: false, analysisError: null }) }
+    if (changedTarget) { this.analysisTicket++; this.stopAutoAnalysis(); this.publish({ data: null, draft: null, notice: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }) }
     this.publish({ loading: true, error: null, failure: null, conflict: null })
     try {
       await this.writes
       const identity = await this.client.ensureSession()
       if (generation !== this.generation) return
       // A new owner must never see the previous owner's cached board.
-      if (this.state.identity?.id !== identity.user.id) { this.analysisTicket++; this.publish({ data: null, draft: null, checked: null, analysis: null, analyzing: false, analysisError: null }) }
+      if (this.state.identity?.id !== identity.user.id) { this.analysisTicket++; this.stopAutoAnalysis(); this.publish({ data: null, draft: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }) }
       this.publish({ identity: identity.user })
       let response: Envelope<PuzzleData>
       let offline = false
@@ -122,7 +134,7 @@ export class PuzzleController {
       }
     } catch (error) {
       if (generation === this.generation) this.publish({ loading: false, failure: error, error: error instanceof Error ? error.message : 'Could not load the puzzle.' })
-    }
+    } finally { if (generation === this.generation) this.requestAnalysis() }
   }
   private async cache(response: Envelope<PuzzleData>, owner: string, target: string) {
     await this.store.savePuzzle(owner, response.data.puzzle.id, response)
@@ -139,6 +151,7 @@ export class PuzzleController {
     const next = { ...draft, snapshot, dirty: true }
     this.publish({ draft: next, notice: null, checked: null })
     void this.persist(next).then(() => this.scheduleSync()).catch(() => undefined)
+    this.requestAnalysis()
     return true
   }
   setNote(matchId: string, value: string) {
@@ -155,7 +168,9 @@ export class PuzzleController {
   /** Replaces one side's pencil candidates. Refuses non-entry cells and cells holding a legacy free-text note. */
   setCandidates(matchId: string, side: Side, values: number[]) {
     if (!values.every(n => Number.isInteger(n) && n >= 0 && n <= 19)) return false
-    return this.writeSideNote(matchId, side, formatCandidates(values), current => parseCandidates(current) !== null)
+    const written = this.writeSideNote(matchId, side, formatCandidates(values), current => parseCandidates(current) !== null)
+    if (written) this.requestAnalysis()
+    return written
   }
   /** Removes a legacy free-text side note (or any side note) for that side only. */
   clearSideNote(matchId: string, side: Side) {
@@ -199,13 +214,87 @@ export class PuzzleController {
     const inputs = JSON.parse(JSON.stringify(draft.snapshot.inputs)) as typeof draft.snapshot.inputs
     const key = boardKey(puzzle, inputs)
     const valid = () => !this.disposed && ticket === this.analysisTicket && this.state.identity?.id === identity.id && this.state.draft?.puzzleId === draft.puzzleId && this.state.draft.attemptId === draft.attemptId
+    this.lastAnalysisStart = Date.now()
     this.publish({ analyzing: true, analysisError: null })
     try {
       const response = await this.client.call(`/puzzles/${encodeURIComponent(puzzle.id)}/analyze`, { method: 'POST', body: JSON.stringify({ inputs }) }, analyzeBoardDataSchema, identity.id)
       if (valid()) this.publish({ analysis: { key, data: response.data } })
     } catch (error) {
       if (valid()) this.publish({ analysisError: error instanceof Error ? error.message : 'Could not analyze this board.', ...(error instanceof ApiError && (error.status === 401 || error.status === 0 || error.status >= 500) ? { failure: error } : {}) })
-    } finally { if (valid()) this.publish({ analyzing: false }) }
+    } finally { if (valid()) this.publish({ analyzing: false }); this.requestAnalysis() }
+  }
+  /** Turns Analyze mode on or off. On: analyze the current board now (debounced); off: cancel anything waiting. */
+  setAutoAnalysis(on: boolean) {
+    if (!on || this.disposed) {
+      this.stopAutoAnalysis()
+      if (this.state.autoAnalysis || this.state.analysisPaused) this.publish({ autoAnalysis: false, analysisPaused: null })
+      return
+    }
+    if (!this.state.autoAnalysis) this.publish({ autoAnalysis: true, analysisPaused: this.online && !this.state.offline ? null : 'offline' })
+    this.requestAnalysis()
+  }
+  /**
+   * Analyze mode refresh (spec §5.3, §11): 600 ms after the last change, at least 3 s between request starts,
+   * the latest board wins. Busy, offline and rate-limited boards are skipped silently and retried later;
+   * nothing here sets `failure` or opens an error screen.
+   */
+  requestAnalysis() {
+    if (this.disposed || !this.state.autoAnalysis) return
+    clearTimeout(this.analysisTimer)
+    this.analysisTimer = setTimeout(() => this.fireAnalysis(), this.analysisTiming.debounce)
+  }
+  private stopAutoAnalysis() {
+    clearTimeout(this.analysisTimer); clearTimeout(this.rateTimer)
+    this.analysisTimer = this.rateTimer = undefined
+    this.autoFollowUp = false
+  }
+  private fireAnalysis() {
+    this.analysisTimer = undefined
+    if (this.disposed || !this.state.autoAnalysis || this.state.analysisPaused === 'rate') return
+    const { data, draft, identity } = this.state
+    if (!data || !draft || !identity || !draft.attemptId || !analyzeModeFor(data.data.puzzle) || terminal(data.data.progress)) return
+    const key = boardKey(data.data.puzzle, draft.snapshot.inputs)
+    if (this.autoInFlight !== null) {
+      // One request at a time: drop the in-flight result if its board is no longer current, then follow up once.
+      if (this.autoInFlight !== key && this.autoSuperseded !== this.analysisTicket) { this.autoSuperseded = this.analysisTicket; this.analysisTicket++ }
+      this.autoFollowUp = true
+      return
+    }
+    if (!this.online || this.state.offline) { if (this.state.analysisPaused !== 'offline') this.publish({ analysisPaused: 'offline' }); return } // setOnline(true) and load() retry
+    if (this.state.analysisPaused === 'offline') this.publish({ analysisPaused: null })
+    if (this.state.analysis?.key === key) return
+    const wait = this.lastAnalysisStart + this.analysisTiming.gap - Date.now()
+    if (wait > 0) { this.analysisTimer = setTimeout(() => this.fireAnalysis(), wait); return }
+    // BOARD_BUSY: the settling load, command or manual analysis calls requestAnalysis() again.
+    if (this.editsLocked || this.state.loading || this.operation || this.state.pending || this.state.conflict || this.state.analyzing) return
+    void this.runAutoAnalysis(key)
+  }
+  private async runAutoAnalysis(key: string) {
+    const { data, draft, identity } = this.state
+    if (!data || !draft || !identity) return
+    const ticket = ++this.analysisTicket, puzzle = data.data.puzzle
+    const inputs = JSON.parse(JSON.stringify(draft.snapshot.inputs)) as typeof draft.snapshot.inputs
+    const owned = () => !this.disposed && this.state.identity?.id === identity.id && this.state.draft?.puzzleId === draft.puzzleId && this.state.draft.attemptId === draft.attemptId
+    const valid = () => owned() && ticket === this.analysisTicket
+    this.autoInFlight = key; this.autoFollowUp = false; this.lastAnalysisStart = Date.now()
+    this.publish({ analyzing: true, analysisError: null })
+    try {
+      const response = await this.client.call(`/puzzles/${encodeURIComponent(puzzle.id)}/analyze`, { method: 'POST', body: JSON.stringify({ inputs }) }, analyzeBoardDataSchema, identity.id)
+      if (valid()) this.publish({ analysis: { key, data: response.data } })
+    } catch (error) {
+      if (valid()) {
+        const message = error instanceof Error ? error.message : 'Could not analyze this board.'
+        if (error instanceof ApiError && error.status === 429) {
+          this.publish({ analysisPaused: 'rate', analysisError: message })
+          clearTimeout(this.rateTimer)
+          this.rateTimer = setTimeout(() => { this.rateTimer = undefined; if (this.state.analysisPaused === 'rate') this.publish({ analysisPaused: null }); this.fireAnalysis() }, this.analysisTiming.ratePause)
+        } else this.publish({ analysisError: message }) // Keep the last result; no failure screen.
+      }
+    } finally {
+      this.autoInFlight = null
+      if (owned() && (ticket === this.analysisTicket || ticket === this.autoSuperseded)) this.publish({ analyzing: false })
+      if (this.autoFollowUp) { this.autoFollowUp = false; this.fireAnalysis() }
+    }
   }
   async hint() {
     return this.perform('hint', commandId => {
@@ -252,6 +341,7 @@ export class PuzzleController {
       this.publish({ busy: null })
       if (!this.state.pending && this.state.draft?.dirty) this.scheduleSync()
       if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; void this.load(target) }
+      else this.requestAnalysis()
     }
   }
   async retryPending() {
@@ -273,7 +363,7 @@ export class PuzzleController {
       else this.publish({ error: error instanceof Error ? error.message : 'Could not read the pending operation.' })
       throw error
     }
-    finally { this.operation = false; this.publish({ busy: null }); if (!this.state.pending && this.state.draft?.dirty) this.scheduleSync(); if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; void this.load(target) } }
+    finally { this.operation = false; this.publish({ busy: null }); if (!this.state.pending && this.state.draft?.dirty) this.scheduleSync(); if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; void this.load(target) } else this.requestAnalysis() }
   }
   private async sendPending(pending: PendingCommand, reconcile: boolean) {
     if ((await this.client.ensureSession()).user.id !== pending.owner) throw new ApiError(0, 'OWNER_CHANGED', 'Identity changed. The original operation is preserved for its owner.')
@@ -363,18 +453,20 @@ export class PuzzleController {
   hasOperation() { return this.operation }
   setOnline(online: boolean) {
     this.online = online
-    if (!online) { clearTimeout(this.saveTimer); this.publish({ offline: true }) }
+    if (!online) { clearTimeout(this.saveTimer); this.publish({ offline: true, ...(this.state.autoAnalysis ? { analysisPaused: 'offline' as const } : {}) }) }
+    else this.requestAnalysis()
   }
   async resetOwner() {
     if (this.operation) throw new Error('Wait for the pending operation before changing sessions.')
     this.generation++
     this.analysisTicket++
     clearTimeout(this.saveTimer)
+    this.stopAutoAnalysis()
     await this.writes
-    this.publish({ identity: null, data: null, draft: null, conflict: null, pending: false, pendingType: null, busy: null, error: null, failure: null, notice: null, loading: false, localSaved: true, checked: null, analysis: null, analyzing: false, analysisError: null })
+    this.publish({ identity: null, data: null, draft: null, conflict: null, pending: false, pendingType: null, busy: null, error: null, failure: null, notice: null, loading: false, localSaved: true, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null })
   }
   async onMemoryWarning() { this.analysisTicket++; this.publish({ checked: null, analysis: null, analyzing: false, analysisError: null }); await this.writes }
   onForeground() { this.active = true }
   async onBackground() { this.active = false; clearTimeout(this.saveTimer); await this.writes }
-  dispose() { this.disposed = true; clearTimeout(this.saveTimer); this.generation++; this.listeners.clear() }
+  dispose() { this.disposed = true; clearTimeout(this.saveTimer); this.stopAutoAnalysis(); this.generation++; this.listeners.clear() }
 }

@@ -11,14 +11,16 @@ export type MoreReasons = { reveal: string | null; replay: string | null; analyz
  * Spec §8.4 More sheet: Analyze (only where `analyzeModeFor` allows it), Reveal answer, Start new attempt.
  * A blocked row is disabled and shows why in place of its caption.
  */
-export function MoreSheet({ visible, puzzle, reasons, onReveal, onReplay, onAnalyze, onClose, returnFocus }: {
-  visible: boolean; puzzle: Puzzle; reasons: MoreReasons; onReveal: () => void; onReplay: () => void; onAnalyze?: () => void; onClose: () => void
+export function MoreSheet({ visible, puzzle, reasons, analyzing = false, onReveal, onReplay, onAnalyze, onClose, returnFocus }: {
+  visible: boolean; puzzle: Puzzle; reasons: MoreReasons; analyzing?: boolean; onReveal: () => void; onReplay: () => void; onAnalyze?: () => void; onClose: () => void
   returnFocus?: React.RefObject<React.ComponentRef<typeof View> | null>
 }) {
   const analyze = analyzeModeFor(puzzle) !== null
   return (
     <Sheet testID="more-sheet" visible={visible} title="More" onClose={onClose} returnFocus={returnFocus}>
-      {analyze && <Row icon="analyze" title="Analyze board" caption="Beginner 1–15 only" reason={reasons.analyze ?? (onAnalyze ? null : 'Not available yet')} onPress={onAnalyze ?? (() => undefined)} />}
+      {analyze && (analyzing
+        ? <Row icon="analyze" title="Close analysis" caption="Back to the Final Table" reason={null} onPress={onAnalyze ?? (() => undefined)} />
+        : <Row icon="analyze" title="Analyze board" caption="Beginner 1–15 only" reason={reasons.analyze ?? (onAnalyze ? null : 'Not available yet')} onPress={onAnalyze ?? (() => undefined)} />)}
       <Row icon="reveal" title="Reveal answer" caption="Ends this attempt, no unlock" reason={reasons.reveal} tone="danger" onPress={onReveal} />
       <Row icon="restart" title="Start new attempt" caption="Your first result is kept" reason={reasons.replay} onPress={onReplay} />
     </Sheet>
