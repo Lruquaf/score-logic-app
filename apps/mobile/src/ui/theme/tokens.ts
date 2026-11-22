@@ -54,7 +54,7 @@ export const type = {
   title: { fontSize: 19, fontWeight: 800 },
   cardTitle: { fontSize: 15, fontWeight: 700 },
   body: { fontSize: 13, fontWeight: 500 },
-  label: { fontSize: 10, fontWeight: 700, letterSpacing: 0.8, uppercase: true },
+  label: { fontSize: 10, fontWeight: 700, letterSpacing: 0.8 },
   cell: { fontSize: 21, fontWeight: 800 },
   stat: { fontSize: 20, fontWeight: 800 },
 } as const

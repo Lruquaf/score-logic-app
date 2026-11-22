@@ -1,0 +1,123 @@
+import type {} from 'react-native-reanimated/lib/typescript/jestUtils/index.native'
+import React, { createRef } from 'react'
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native'
+import { act, fireEvent, render, screen, userEvent } from '@testing-library/react-native'
+import { Button, Icon, iconNames, Press3D, Sheet, SheetScope, ToastProvider, useToast } from '../../src/ui/kit'
+
+test('Press3D disabled ignores presses and exposes disabled state', async () => {
+  const onPress = jest.fn()
+  await render(<Press3D variant="light" disabled onPress={onPress} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
+  const button = screen.getByRole('button', { name: 'Go' })
+  expect(button).toBeDisabled()
+  await userEvent.press(button)
+  expect(onPress).not.toHaveBeenCalled()
+})
+
+test('Press3D enabled calls onPress', async () => {
+  const onPress = jest.fn()
+  await render(<Press3D variant="primary" onPress={onPress} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
+  await userEvent.press(screen.getByRole('button', { name: 'Go' }))
+  expect(onPress).toHaveBeenCalledTimes(1)
+})
+
+test('Press3D scales to 0.97 on press in and skips it under reduced motion', async () => {
+  jest.useFakeTimers()
+  const reduce = jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+  try {
+    reduce.mockResolvedValueOnce(false)
+    const view = await render(<Press3D variant="light" onPress={() => undefined} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
+    const surface = () => screen.getByText('Go').parent!
+    await fireEvent(screen.getByRole('button', { name: 'Go' }), 'pressIn')
+    await act(async () => { jest.advanceTimersByTime(150) })
+    expect(surface()).toHaveAnimatedStyle({ transform: [{ scale: 0.97 }] })
+    await fireEvent(screen.getByRole('button', { name: 'Go' }), 'pressOut')
+    await act(async () => { jest.advanceTimersByTime(150) })
+    expect(surface()).toHaveAnimatedStyle({ transform: [{ scale: 1 }] })
+    await view.unmount()
+    reduce.mockResolvedValueOnce(true)
+    await render(<Press3D variant="light" onPress={() => undefined} accessibilityLabel="Go"><Text>Go</Text></Press3D>)
+    await fireEvent(screen.getByRole('button', { name: 'Go' }), 'pressIn')
+    await act(async () => { jest.advanceTimersByTime(150) })
+    expect(surface()).toHaveAnimatedStyle({ transform: [{ scale: 1 }] })
+  } finally { jest.useRealTimers() }
+})
+
+test('Button meets the 48 unit target', async () => {
+  await render(<Button title="Play" variant="primary" onPress={() => undefined} />)
+  const style = StyleSheet.flatten(screen.getByRole('button', { name: 'Play' }).props.style)
+  expect(style.minHeight).toBeGreaterThanOrEqual(48)
+})
+
+function Harness({ visible, onClose, returnFocus }: { visible: boolean; onClose: () => void; returnFocus: React.RefObject<React.ComponentRef<typeof View> | null> }) {
+  return (
+    <SheetScope overlay={<Sheet visible={visible} title="Hint" onClose={onClose} returnFocus={returnFocus} testID="sheet"><Text>Body</Text></Sheet>}>
+      <View ref={returnFocus} testID="opener" accessible><Text>Opener</Text></View>
+    </SheetScope>
+  )
+}
+
+test('Sheet focuses its heading, escape closes it and focus returns to the opener', async () => {
+  const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => undefined)
+  // Jest has no native tags; hand out a stable fake tag per node so the test can tell targets apart.
+  const tags = new Map<unknown, number>()
+  const rn = require('react-native')
+  const handle = jest.spyOn(rn, 'findNodeHandle').mockImplementation((node: unknown) => node ? (tags.get(node) ?? (tags.set(node, tags.size + 1), tags.size)) : null)
+  const onClose = jest.fn()
+  const ref = createRef<React.ComponentRef<typeof View>>()
+  const view = await render(<Harness visible={false} onClose={onClose} returnFocus={ref} />)
+  expect(screen.queryByText('Hint')).toBeNull()
+  await view.rerender(<Harness visible onClose={onClose} returnFocus={ref} />)
+  expect(screen.getByRole('header', { name: 'Hint' })).toBeOnTheScreen()
+  expect(focus).toHaveBeenCalledTimes(1)
+  const headingHandle = focus.mock.calls[0][0]
+  await fireEvent(screen.getByTestId('sheet'), 'accessibilityEscape')
+  expect(onClose).toHaveBeenCalledTimes(1)
+  await view.rerender(<Harness visible={false} onClose={onClose} returnFocus={ref} />)
+  expect(focus).toHaveBeenCalledTimes(2)
+  expect(focus.mock.calls[1][0]).not.toBe(headingHandle)
+  focus.mockRestore()
+  handle.mockRestore()
+})
+
+test('Sheet hides the content behind it from accessibility', async () => {
+  const ref = createRef<React.ComponentRef<typeof View>>()
+  const view = await render(<Harness visible={false} onClose={() => undefined} returnFocus={ref} />)
+  expect(screen.getByTestId('sheet-behind', { includeHiddenElements: true }).props.importantForAccessibility).not.toBe('no-hide-descendants')
+  await view.rerender(<Harness visible onClose={() => undefined} returnFocus={ref} />)
+  expect(screen.getByTestId('sheet-behind', { includeHiddenElements: true }).props.importantForAccessibility).toBe('no-hide-descendants')
+  expect(screen.getByTestId('sheet-behind', { includeHiddenElements: true }).props.accessibilityElementsHidden).toBe(true)
+})
+
+test('Sheet backdrop press closes it', async () => {
+  const onClose = jest.fn()
+  await render(<Sheet visible title="Hint" onClose={onClose}><Text>Body</Text></Sheet>)
+  await userEvent.press(screen.getByLabelText('Close'))
+  expect(onClose).toHaveBeenCalledTimes(1)
+})
+
+function ToastButton() {
+  const toast = useToast()
+  return <Button title="Show" variant="light" onPress={() => toast.show('Saved')} />
+}
+
+test('Toast announces politely and disappears after 2.5 s', async () => {
+  jest.useFakeTimers()
+  try {
+    await render(<ToastProvider><ToastButton /></ToastProvider>)
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+    await user.press(screen.getByRole('button', { name: 'Show' }))
+    await act(async () => { jest.advanceTimersByTime(300) })
+    expect(screen.getByText('Saved')).toBeOnTheScreen()
+    expect(screen.getByTestId('toast')).toHaveAnimatedStyle({ opacity: 1 })
+    expect(screen.getByTestId('toast').props.accessibilityLiveRegion).toBe('polite')
+    await act(async () => { jest.advanceTimersByTime(2100) })
+    expect(screen.queryByText('Saved')).not.toBeNull()
+    await act(async () => { jest.advanceTimersByTime(200) })
+    expect(screen.queryByText('Saved')).toBeNull()
+  } finally { jest.useRealTimers() }
+})
+
+test('every icon renders and the set covers the spec list', async () => {
+  expect(iconNames).toHaveLength(28)
+  await render(<>{iconNames.map(name => <Icon key={name} name={name} />)}</>)
+})

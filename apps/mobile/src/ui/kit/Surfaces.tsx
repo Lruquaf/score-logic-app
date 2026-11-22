@@ -1,0 +1,62 @@
+import React from 'react'
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
+import Svg, { Circle } from 'react-native-svg'
+import { color, gradient, radius, shadow, space } from '../theme/tokens.ts'
+import { Txt } from './Text.tsx'
+
+export function Card({ children, style }: { children: React.ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.card, style]}>{children}</View>
+}
+
+/** Dark (board) or green (continue) scoreboard strip with label/value pairs. */
+export function ScoreboardStrip({ items, tone }: { items: { label: string; value: string }[]; tone: 'board' | 'continue' }) {
+  const colors = gradient[tone]
+  const bg = { backgroundColor: colors[1], experimental_backgroundImage: `linear-gradient(${colors[0]}, ${colors[1]})` } as ViewStyle
+  return (
+    <View style={[styles.strip, bg]}>
+      {items.map(item => (
+        <View key={item.label} style={styles.stat} accessible accessibilityLabel={`${item.label} ${item.value}`}>
+          <Txt variant="label" color={color.boardLabel} importantForAccessibility="no">{item.label}</Txt>
+          <Txt variant="stat" color={color.card} importantForAccessibility="no">{item.value}</Txt>
+        </View>
+      ))}
+    </View>
+  )
+}
+
+export function ProgressBar({ value }: { value: number }) {
+  const pct = Math.round(Math.min(1, Math.max(0, value)) * 100)
+  return (
+    <View style={styles.track} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: pct }}>
+      <View style={[styles.fill, { width: `${pct}%` }]} />
+    </View>
+  )
+}
+
+const RING = 56
+const STROKE = 6
+
+export function Ring({ value, label }: { value: number; label: string }) {
+  const v = Math.min(1, Math.max(0, value))
+  const r = (RING - STROKE) / 2
+  const c = 2 * Math.PI * r
+  return (
+    <View style={styles.ring} accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{ min: 0, max: 100, now: Math.round(v * 100) }}>
+      <Svg width={RING} height={RING} style={StyleSheet.absoluteFill} accessible={false}>
+        <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={color.mint} strokeWidth={STROKE} fill="none" />
+        <Circle cx={RING / 2} cy={RING / 2} r={r} stroke={color.field} strokeWidth={STROKE} fill="none" strokeLinecap="round"
+          strokeDasharray={`${c * v} ${c}`} transform={`rotate(-90 ${RING / 2} ${RING / 2})`} />
+      </Svg>
+      <Txt variant="cardTitle" importantForAccessibility="no" maxFontSizeMultiplier={1.3}>{label}</Txt>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: color.card, borderRadius: radius.card, padding: space(4), boxShadow: shadow.card },
+  strip: { flexDirection: 'row', borderRadius: radius.card, paddingVertical: space(3), paddingHorizontal: space(4), gap: space(4), borderBottomWidth: 4, borderBottomColor: color.forestDeep },
+  stat: { flex: 1, gap: 2 },
+  track: { height: 8, borderRadius: 4, backgroundColor: color.mint, overflow: 'hidden' },
+  fill: { height: 8, borderRadius: 4, backgroundColor: color.field },
+  ring: { width: RING, height: RING, alignItems: 'center', justifyContent: 'center' },
+})
