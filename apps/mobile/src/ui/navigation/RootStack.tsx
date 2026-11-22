@@ -21,6 +21,7 @@ import { HomeScreen } from '../screens/home/HomeScreen.tsx'
 import { PackScreen } from '../screens/pack/PackScreen.tsx'
 import { TopInsetConsumed } from '../topInset.tsx'
 import { failureKind } from '../../core/runtime.ts'
+import { terminal } from '../../core/puzzle.ts'
 import { FullScreenState } from '../screens/states/FullScreenState.tsx'
 import { GameSkeleton } from '../screens/states/LoadingSkeletons.tsx'
 import { GameScreen } from '../screens/game/GameScreen.tsx'
@@ -31,17 +32,36 @@ import { routeForIntent } from './intent.ts'
 
 export type CampaignPack = NonNullable<PuzzlePublic['campaignPack']>
 export type RootParams = {
-  Home: undefined; Pack: { pack: CampaignPack }; Game: { target: string }; Solved: { puzzleId: string }; Stats: undefined
+  Home: undefined; Pack: { pack: CampaignPack }; Game: { target: string; replay?: true }; Solved: { puzzleId: string }; Stats: undefined
   Account: undefined; Login: undefined; Register: undefined; Delete: undefined; Help: undefined; Privacy: undefined; Support: undefined
 }
 const Stack = createNativeStackNavigator<RootParams>()
 
-/** Loads the target through the lifecycle coordinator and shows the board only once it belongs to this route. */
-function Board({ services, target, onSolved, onBack, onNext, onHome }: { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void; onNext: (target: string) => void; onHome: () => void }) {
+/** Navigations (route key + puzzle) that already asked for their replay, so a remount or a later finish never starts another. */
+const replayed = new Set<string>()
+
+/**
+ * Loads the target through the lifecycle coordinator and shows the board only once it belongs to this route.
+ * `replay` (a solved level opened from its pack): once the loaded attempt has ended, start one new attempt
+ * and keep the skeleton up until it arrives, so the old result never shows.
+ */
+function Board({ services, target, replay, routeKey, onSolved, onBack, onNext, onHome }: { services: Services; target: string; replay?: boolean; routeKey: string; onSolved: (puzzleId: string) => void; onBack: () => void; onNext: (target: string) => void; onHome: () => void }) {
   useFocusEffect(useCallback(() => services.lifecycle.focus(target), [services.lifecycle, target]))
-  const state = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
-  const samePuzzle = services.controller.target === target && (target === 'daily' ? state.data?.data.puzzle.mode === 'daily' : state.data?.data.puzzle.id === target)
-  if (samePuzzle && state.draft) return <GameScreen services={services} target={target} onSolved={onSolved} onBack={onBack} onNext={onNext} onHome={onHome} />
+  const { controller } = services
+  const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
+  const samePuzzle = controller.target === target && (target === 'daily' ? state.data?.data.puzzle.mode === 'daily' : state.data?.data.puzzle.id === target)
+  const key = `${routeKey}:${target}`
+  const wantsReplay = Boolean(replay) && samePuzzle && Boolean(state.draft) && terminal(state.data?.data.progress ?? null) && !state.offline && !state.conflict
+  useEffect(() => {
+    // Read the live state: the focus effect may have started a reload in this same commit.
+    const live = controller.getSnapshot()
+    if (!wantsReplay || replayed.has(key) || live.loading || live.pending || controller.hasOperation()) return
+    replayed.add(key)
+    void controller.replay().catch(() => undefined)
+  }, [controller, wantsReplay, key, state])
+  // A failed request falls back to the board, which shows the error (and its retry for a lost reply).
+  const replaying = wantsReplay && !(replayed.has(key) && state.error && !state.busy)
+  if (samePuzzle && state.draft && !replaying) return <GameScreen services={services} target={target} onSolved={onSolved} onBack={onBack} onNext={onNext} onHome={onHome} />
   const failed = Boolean(state.error) && !state.loading && services.controller.target === target
   if (!failed) return <GameSkeleton title={target === 'daily' ? 'Daily puzzle' : 'Puzzle'} onBack={onBack} />
   const kind = failureKind(state.failure)
@@ -133,8 +153,8 @@ export function AppRoot({ services }: { services: Services }) {
         <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={() => { resumeIntent(); const pack = services.config.design?.pack; if (pack) navigation.navigate('Pack', { pack }); const route = services.config.design?.route; if (route) navigation.navigate(route) }} onStateChange={rememberRoute}>
           <Stack.Navigator screenOptions={{ headerShown: false, animation: reducedMotion ? 'fade' : 'default', gestureEnabled: !state.transition, contentStyle: { backgroundColor: color.paper } }}>
             <Stack.Screen name="Home">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Home'>) => <HomeScreen services={services} onStats={() => stack.navigate('Stats')} onAccount={() => stack.navigate('Account')} onGame={target => stack.navigate('Game', { target })} onPack={pack => stack.navigate('Pack', { pack })} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} />}</Stack.Screen>
-            <Stack.Screen name="Pack">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Pack'>) => <PackScreen services={services} pack={route.params.pack} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onGame={target => stack.navigate('Game', { target })} />}</Stack.Screen>
-            <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onNext={openNext(1)} onHome={goHome} />}</Stack.Screen>
+            <Stack.Screen name="Pack">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Pack'>) => <PackScreen services={services} pack={route.params.pack} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onGame={(target, replay) => stack.navigate('Game', replay ? { target, replay: true } : { target })} />}</Stack.Screen>
+            <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} replay={route.params.replay} routeKey={route.key} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onNext={openNext(1)} onHome={goHome} />}</Stack.Screen>
             <Stack.Screen name="Solved">{({ route }: NativeStackScreenProps<RootParams, 'Solved'>) => <SolvedRoute services={services} puzzleId={route.params.puzzleId} onNext={openNext(2)} onHome={goHome} />}</Stack.Screen>
             <Stack.Screen name="Stats">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Stats'>) => <StatsScreen services={services} onBack={back(stack)} onGame={target => stack.navigate('Game', { target })} />}</Stack.Screen>
             <Stack.Screen name="Account">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Account'>) => <AccountScreen services={services} onBack={back(stack)} onLogin={() => stack.navigate('Login')} onRegister={() => stack.navigate('Register')} onDelete={() => stack.navigate('Delete')} onInfo={kind => stack.navigate(kind === 'help' ? 'Help' : kind === 'privacy' ? 'Privacy' : 'Support')} />}</Stack.Screen>

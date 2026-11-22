@@ -19,8 +19,8 @@ const blurb: Record<CampaignPack, string> = {
   BEGINNER: 'Scorelines with extra help', EASY: 'Fewer givens, same scorelines', MEDIUM: 'Where deduction gets real', HARD: 'Tight tables, little help', EXPERT: 'The toughest tables',
 }
 
-/** Level grid for one pack (spec 8.3). Locked levels explain themselves; they never open a puzzle. */
-export function PackScreen({ services, pack, onBack, onGame }: { services: Services; pack: CampaignPack; onBack: () => void; onGame: (target: string) => void }) {
+/** Level grid for one pack (spec 8.3). Locked levels explain themselves; they never open a puzzle. A solved level opens as a replay. */
+export function PackScreen({ services, pack, onBack, onGame }: { services: Services; pack: CampaignPack; onBack: () => void; onGame: (target: string, replay?: boolean) => void }) {
   const top = useTopInset()
   const toast = useToast()
   const bottom = useSafeAreaInsets().bottom
@@ -49,7 +49,7 @@ export function PackScreen({ services, pack, onBack, onGame }: { services: Servi
           { label: 'Left', value: String(summary.left) },
         ]} />
         {levels.length
-          ? <LevelGrid levels={levels} states={states} onOpen={item => onGame(item.id)} onLocked={locked} />
+          ? <LevelGrid levels={levels} states={states} onOpen={item => onGame(item.id, states.get(item.id) === 'solved')} onLocked={locked} />
           : campaign.error ? <SectionError message="Levels did not load." hint="Check your connection." onRetry={campaign.refresh} />
           : campaign.loading ? <LevelGridSkeleton /> : <Txt variant="body" color={color.muted}>These levels are temporarily unavailable.</Txt>}
         <View style={styles.legend} accessible={false} importantForAccessibility="no-hide-descendants">
@@ -57,7 +57,7 @@ export function PackScreen({ services, pack, onBack, onGame }: { services: Servi
         </View>
       </ScrollView>
       <View style={[styles.cta, { paddingBottom: Math.max(bottom, space(4)) }]}>
-        <Button title={summary.next ? `Play level ${summary.next.campaignLevel}` : levels.length ? 'No level to play yet' : 'Play'} variant="primary" disabled={!summary.next} onPress={() => { if (summary.next) onGame(summary.next.id) }} />
+        <Button title={summary.next ? `Play level ${summary.next.campaignLevel}` : levels.length ? 'No level to play yet' : 'Play'} variant="primary" disabled={!summary.next} onPress={() => { if (summary.next) onGame(summary.next.id, states.get(summary.next.id) === 'solved') }} />
       </View>
     </View>
   )

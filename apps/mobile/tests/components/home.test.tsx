@@ -52,7 +52,21 @@ async function open(options: Options = {}) {
     Object.assign(dailyProgress.currentAttempt!, { status: 'SOLVED', elapsedTimeSec: 125 })
     Object.assign(dailyProgress, { status: 'COMPLETED', timeTakenSec: 125 })
   }
-  const reads: string[] = []
+  const reads: string[] = [], commands: { type: string; payload: Record<string, unknown> }[] = []
+  // Campaign boards on the fake server: a solved level holds its SOLVED attempt with a filled board until a replay replaces it.
+  const boards = new Map<string, ReturnType<typeof progress>>()
+  const board = (id: string) => {
+    if (!boards.has(id)) {
+      const made = campaignPuzzle(id), saved = progress(made)
+      if (catalog.findIndex(entry => entry.id === id) < solved) {
+        Object.assign(saved.currentAttempt!, { status: 'SOLVED', elapsedTimeSec: 100 })
+        Object.assign(saved, { status: 'COMPLETED', timeTakenSec: 100 })
+        for (const match of made.matches) saved.currentState!.inputs[match.id] = { home: 1, away: 1 }
+      }
+      boards.set(id, saved)
+    }
+    return boards.get(id)!
+  }
   const saved = vault(), database = store(), rng = random()
   await saved.set('session', identity())
   if (options.draft) {
@@ -63,13 +77,27 @@ async function open(options: Options = {}) {
     await database.savePuzzle('guest-one', item.id, envelope({ puzzle: made, progress: started }))
     await database.saveDraft({ owner: 'guest-one', puzzleId: item.id, attemptId: started.currentAttempt!.id, revision: 1, snapshot, dirty: false })
   }
-  const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async url => {
+  const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async (url, request) => {
     reads.push(url)
     const path = new URL(url).pathname.replace('/api/v1', '')
+    const commandFor = catalog.find(entry => path === `/puzzles/${entry.id}/commands`)
+    if (commandFor) {
+      const body = JSON.parse(String(request?.body)), made = campaignPuzzle(commandFor.id)
+      commands.push({ type: body.type, payload: body.payload })
+      let next = clone(board(commandFor.id)); next.revision++
+      if (body.type === 'attempt' && body.payload.forceNew) {
+        const fresh = progress(made, next.revision)
+        Object.assign(fresh.currentAttempt!, { id: '33333333-3333-4333-8333-333333333333', kind: 'REPLAY' })
+        Object.assign(fresh, { status: next.status, timeTakenSec: next.timeTakenSec, firstAttempt: next.currentAttempt, bestAttempt: next.currentAttempt })
+        next = fresh
+      }
+      boards.set(commandFor.id, next)
+      return json(envelope({ commandId: body.commandId, revision: next.revision, result: { progress: next } }))
+    }
     if (path === '/puzzles/campaign') return json(envelope({ puzzles: catalog, progress: done }))
     if (path === '/puzzles/daily' || path === `/puzzles/${dailyId}`) return json(envelope({ puzzle: examplePuzzle(dailyId), progress: clone(dailyProgress) }))
     const item = catalog.find(entry => path.endsWith(`/${entry.id}`))
-    if (item) { const made = campaignPuzzle(item.id); return json(envelope({ puzzle: made, progress: progress(made) })) }
+    if (item) return json(envelope({ puzzle: campaignPuzzle(item.id), progress: clone(board(item.id)) }))
     return json({ error: { code: 'NOT_FOUND', message: 'No such puzzle.' } }, 404)
   })
   const controller = new PuzzleController(client, database, rng), runtime = new MobileRuntime(client, database, controller)
@@ -77,7 +105,7 @@ async function open(options: Options = {}) {
   const services: Services = { controller, runtime, client, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev' } }
   const insets = { top: options.insetTop ?? 0, bottom: 0, left: 0, right: 0 }
   const view = await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets }}><AppRoot services={services} /></SafeAreaProvider>)
-  return { services, catalog, reads, close: async () => { await view.unmount(); controller.dispose() } }
+  return { services, catalog, reads, commands, close: async () => { await view.unmount(); controller.dispose() } }
 }
 
 test('Home previews the public daily without starting an attempt', async () => {
@@ -160,6 +188,38 @@ test('Play level N opens the next level', async () => {
     await userEvent.press(screen.getByRole('button', { name: 'Play level 9' }))
     await waitFor(() => expect(h.services.controller.target).toBe(h.catalog[8].id))
     expect(await screen.findByTestId('game-screen')).toBeVisible()
+  } finally { await h.close() }
+})
+
+test('tapping a solved level starts one replay and opens an empty, editable board', async () => {
+  const h = await open({ solved: 8 })
+  try {
+    await userEvent.press(await screen.findByRole('button', { name: /^Beginner pack/ }))
+    await userEvent.press(await screen.findByRole('button', { name: 'Level 1, solved' }))
+    expect(await screen.findByTestId('game-screen')).toBeOnTheScreen()
+    await waitFor(() => expect(h.services.controller.getSnapshot().pending).toBe(false))
+    expect(h.commands.map(command => command.type)).toEqual(['attempt'])
+    expect(h.commands[0].payload).toEqual({ kind: 'REPLAY', forceNew: true })
+    const attempt = h.services.controller.getSnapshot().data!.data.progress!.currentAttempt!
+    expect(attempt).toMatchObject({ kind: 'REPLAY', status: 'ACTIVE' })
+    const empty = screen.getAllByRole('button', { name: 'Northbank home score against Rovers, empty, entered' })[0]
+    await userEvent.press(empty)
+    expect(screen.getByRole('button', { name: '2' })).toBeEnabled()
+    await userEvent.press(screen.getByRole('button', { name: '2' }))
+    expect(h.services.controller.getSnapshot().draft!.snapshot.inputs.m1.home).toBe(2)
+    expect(h.commands).toHaveLength(1)
+  } finally { await h.close() }
+})
+
+test('tapping an unsolved level resumes it without a new attempt', async () => {
+  const h = await open({ solved: 8, unlocked: 9 })
+  try {
+    await userEvent.press(await screen.findByRole('button', { name: /^Beginner pack/ }))
+    await userEvent.press(await screen.findByRole('button', { name: 'Level 9, next' }))
+    expect(await screen.findByTestId('game-screen')).toBeOnTheScreen()
+    await waitFor(() => expect(h.services.controller.target).toBe(h.catalog[8].id))
+    await waitFor(() => expect(h.services.controller.getSnapshot().loading).toBe(false))
+    expect(h.commands).toEqual([])
   } finally { await h.close() }
 })
 
