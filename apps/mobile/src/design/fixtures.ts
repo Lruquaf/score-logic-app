@@ -13,7 +13,7 @@ export type StudioState = typeof studioStates[number]
 export const studioScreens = ['Home', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'Help'] as const
 export type StudioScreen = typeof studioScreens[number]
 /** Studio screens that open the real game route (daily) through the shell. */
-export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
+export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
 export const studioOrigin = 'https://design.scorelogic.invalid'
 export const exampleScores = [[2, 1], [1, 1], [0, 1], [3, 0], [2, 2], [0, 2]]
 const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
@@ -57,6 +57,8 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
       snapshot.startedAt = startedAt; snapshot.inputs.m1.home = 1
       // Check wrong: a full board with two wrong away scores (m1 and m4).
       if (screen === 'Check wrong') Object.assign(snapshot.inputs, { m1: { home: 1, away: 2 }, m2: { home: 0, away: 1 }, m4: { home: 2, away: 0 }, m5: { home: 0, away: 2 } })
+      // Game+Notes: pencil candidates on three cells (one with a 10+ mark) and one legacy free-text note.
+      if (screen === 'Game+Notes') snapshot.notes = { m1: { home: '', away: '2,3', match: '' }, m2: { home: '0,1,2', away: '', match: '' }, m4: { home: '', away: '2,12', match: '' }, m5: { home: 'maybe 2', away: '', match: '' } }
       // 'Solved' opens a full, correct board and runs Check once, so the real Solved route shows. 'Solved (revealed)' opens an already revealed board.
       const solved = item?.campaignPack === 'BEGINNER' && item.campaignLevel <= 8
       const revealed = screen === 'Solved (revealed)' && !item
@@ -136,6 +138,6 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     board(examplePuzzle().id).progress.revision++
     await controller.load('daily')
   }
-  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : undefined
+  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : undefined
   return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design } }
 }

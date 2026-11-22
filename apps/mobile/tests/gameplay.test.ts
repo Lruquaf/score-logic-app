@@ -113,6 +113,34 @@ test('invalid cells are rejected and editing a match note retains existing home/
     assert.equal(h.controller.setScore('m0', 'home', '1'), false)
   } finally { h.controller.dispose() }
 })
+test('setCandidates keeps match note and the other side', async () => {
+  const h = await harness()
+  try {
+    h.controller.getSnapshot().draft!.snapshot.notes.m1 = { home: '', away: 'maybe 2', match: 'Match note' }
+    assert.equal(h.controller.setCandidates('m1', 'home', [3, 2, 3]), true)
+    assert.deepEqual(h.controller.getSnapshot().draft!.snapshot.notes.m1, { home: '2,3', away: 'maybe 2', match: 'Match note' })
+    assert.equal(h.controller.getSnapshot().draft!.dirty, true)
+    assert.equal(h.controller.setCandidates('m1', 'home', []), true)
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.notes.m1.home, '')
+  } finally { h.controller.dispose() }
+})
+test('setCandidates refuses given and hint cells, bad values and legacy notes; clearSideNote removes only that side', async () => {
+  const h = await harness()
+  try {
+    assert.equal(h.controller.setCandidates('m0', 'home', [1]), false)
+    assert.equal(h.controller.setCandidates('unknown', 'home', [1]), false)
+    assert.equal(h.controller.setCandidates('m1', 'home', [20]), false)
+    assert.equal(h.controller.setCandidates('m1', 'home', [-1]), false)
+    assert.equal(h.controller.setCandidates('m1', 'home', [1.5]), false)
+    h.controller.getSnapshot().draft!.snapshot.notes.m1 = { home: 'old', away: 'maybe 2', match: 'keep' }
+    assert.equal(h.controller.setCandidates('m1', 'away', [1]), false)
+    assert.equal(h.controller.clearSideNote('m1', 'away'), true)
+    assert.deepEqual(h.controller.getSnapshot().draft!.snapshot.notes.m1, { home: 'old', away: '', match: 'keep' })
+    assert.equal(h.controller.clearSideNote('m0', 'home'), false)
+    await h.controller.hint()
+    assert.equal(h.controller.setCandidates('m1', 'home', [1]), false)
+  } finally { h.controller.dispose() }
+})
 test('tablet and large-font layouts choose two columns only when there is sufficient room', () => {
   assert.equal(twoPanelLayout(1024, 768, 1), true)
   for (const size of [[320, 568, 1], [1024, 768, 2], [932, 430, 1]]) assert.equal(twoPanelLayout(...size as [number, number, number]), false)

@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { Txt, useEntrance } from '../../kit/index.ts'
 import { feedbackMarks, matchMarked } from '../../../core/game-view.ts'
+import { parseCandidates } from '../../../core/notes.ts'
 import { source } from '../../../core/puzzle.ts'
 import type { Feedback, Puzzle, Side, Snapshot } from '../../../core/types.ts'
 import { color, space } from '../../theme/tokens.ts'
@@ -14,8 +15,8 @@ const spoken: Record<CellState, string> = { given: 'given', entry: 'entered', ac
  * Spec §10 plus the opponent, so every cell is unique:
  * "{team} home score against {opponent}, {value | empty}, {given | entered | hint | needs another look}", candidates appended.
  */
-export function cellLabel(team: string, side: Side, opponent: string, value: number | null, state: CellState, candidates: number[] | null = null) {
-  const notes = value === null && candidates?.length ? `, notes ${candidates.join(', ')}` : ''
+export function cellLabel(team: string, side: Side, opponent: string, value: number | null, state: CellState, candidates: number[] | null = null, legacyNote = false) {
+  const notes = value !== null ? '' : legacyNote ? ', has a note' : candidates?.length ? `, notes ${candidates.join(', ')}` : ''
   return `${team} ${side} score against ${opponent}, ${value === null ? 'empty' : value}, ${spoken[state]}${notes}`
 }
 
@@ -32,9 +33,10 @@ export const FixtureRow = memo(function FixtureRow({ puzzle, match, snapshot, fe
     const active = activeSide === side
     // A Check mark outlives selection; only a new value (which drops the checked feedback) clears it.
     const state: CellState = origin !== 'entry' ? origin : feedbackMarks(feedback, match.id, side).cell ? 'wrong' : active ? 'active' : 'entry'
+    const candidates = parseCandidates(snapshot.notes[match.id]?.[side] ?? ''), legacyNote = candidates === null
     const [team, opponent] = side === 'home' ? [home.nameEn, away.nameEn] : [away.nameEn, home.nameEn]
-    return <ScoreCell value={value} state={state} selected={active && origin === 'entry'} candidates={null} legacyNote={false} disabled={disabled}
-      label={cellLabel(team, side, opponent, value, state)} onPress={() => onSelect(match.id, side)} />
+    return <ScoreCell value={value} state={state} selected={active && origin === 'entry'} candidates={candidates} legacyNote={legacyNote} disabled={disabled}
+      label={cellLabel(team, side, opponent, value, state, candidates, legacyNote)} onPress={() => onSelect(match.id, side)} />
   }
   return (
     <Animated.View style={[styles.row, index > 0 && styles.divider, flagged && styles.flagged, enter]}>

@@ -1,6 +1,7 @@
 import React, { memo, useEffect, useRef } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
+import { candidateMarks } from '../../../core/notes.ts'
 import { Txt } from '../../kit/index.ts'
 import { useReducedMotion } from '../../motion/useReducedMotion.ts'
 import { color, motion, radius } from '../../theme/tokens.ts'
@@ -29,6 +30,7 @@ export const ScoreCell = memo(function ScoreCell({ value, state, selected = stat
 }) {
   const reduced = useReducedMotion()
   const look = looks[state]
+  const marks = value === null && candidates ? candidateMarks(candidates) : []
   const editable = (state === 'entry' || state === 'active' || state === 'wrong') && !disabled
   const scale = useSharedValue(1), opacity = useSharedValue(1)
   const previous = useRef(value), previousState = useRef(state)
@@ -58,12 +60,12 @@ export const ScoreCell = memo(function ScoreCell({ value, state, selected = stat
       disabled={!editable}
       onPress={onPress}
       hitSlop={{ left: 4, right: 4, top: 1, bottom: 1 }}
-      style={[styles.cell, { backgroundColor: look.bg, borderColor: look.line }, selected && styles.ring]}
+      style={[styles.cell, { backgroundColor: marks.length && state !== 'wrong' ? color.activeSoft : look.bg, borderColor: look.line }, selected && styles.ring]}
     >
       {value !== null
         ? <Animated.View style={digit}><Txt variant="cell" color={look.ink} maxFontSizeMultiplier={1.3} importantForAccessibility="no">{value}</Txt></Animated.View>
-        : candidates && candidates.length > 0
-          ? <View style={styles.candidates} importantForAccessibility="no-hide-descendants">{candidates.map(n => <Txt key={n} variant="label" color={color.field} maxFontSizeMultiplier={1.3} style={styles.candidate}>{n}</Txt>)}</View>
+        : marks.length > 0
+          ? <View style={styles.candidates} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>{marks.map(mark => <Txt key={mark} variant="label" weight={700} color={color.field} maxFontSizeMultiplier={1.3} style={[styles.candidate, mark === '10+' && styles.more]}>{mark}</Txt>)}</View>
           : <Txt variant="cell" color={color.faintSoft} maxFontSizeMultiplier={1.3} importantForAccessibility="no">–</Txt>}
       {state === 'hint' && <Txt variant="label" color={color.hintInk} maxFontSizeMultiplier={1.3} style={styles.corner}>Hint</Txt>}
       {state === 'answer' && <Txt variant="label" color={color.field} maxFontSizeMultiplier={1.3} style={styles.corner}>Answer</Txt>}
@@ -80,8 +82,10 @@ export const ScoreCell = memo(function ScoreCell({ value, state, selected = stat
 const styles = StyleSheet.create({
   cell: { width: 40, height: 46, borderRadius: radius.cell, borderWidth: 1.5, borderBottomWidth: 4, alignItems: 'center', justifyContent: 'center' },
   ring: { boxShadow: '0 0 0 4px rgba(48,116,73,0.15)' },
-  candidates: { flexDirection: 'row', flexWrap: 'wrap', width: 34, justifyContent: 'center' },
-  candidate: { width: 11, textAlign: 'center', fontSize: 9, letterSpacing: 0 },
+  // 3x3 grid inside the 37 pt inner width: three 11 pt columns (the "10+" mark is 15 pt), 9.5 pt digits (mockup 05 `.cand`).
+  candidates: { flexDirection: 'row', flexWrap: 'wrap', width: 37, justifyContent: 'flex-start' },
+  candidate: { width: 11, height: 12, textAlign: 'center', fontSize: 9.5, lineHeight: 12, letterSpacing: 0 },
+  more: { width: 15, fontSize: 8.5, letterSpacing: -0.3 },
   corner: { position: 'absolute', top: 1, right: 3, fontSize: 7, letterSpacing: 0.2 },
   // Round danger badge in the top-right corner, clear of the centred digit and inside the 40x46 box (mockup 04).
   badge: { position: 'absolute', top: 2, right: 2, width: 15, height: 15, borderRadius: 7.5, backgroundColor: color.danger, alignItems: 'center', justifyContent: 'center' },

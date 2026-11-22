@@ -64,7 +64,7 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
   const finished = terminal(progress)
   const editBlocked = finished || Boolean(state.conflict) || state.loading || state.pending
   const feedback = checkedFeedback(puzzle, draft, state.checked)
-  const { active, select, write, clear } = useBoardSelection(controller, puzzle, draft)
+  const { active, select, write, clear, erase, notes, toggleNotes, legacyNote, clearNote } = useBoardSelection(controller, puzzle, draft)
   const snapshot = draft.snapshot
   const filled = puzzle.matches.filter(match => snapshot.inputs[match.id]?.home != null && snapshot.inputs[match.id]?.away != null).length
   const { sheet, open, close, run } = usePendingSheet(controller, state, puzzle.id, draft.attemptId)
@@ -126,7 +126,8 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
     design.current = undefined
     if (wanted?.sheet) open(wanted.sheet)
     if (wanted?.check) check()
-  }, [open, check])
+    if (wanted?.notes) toggleNotes()
+  }, [open, check, toggleNotes])
 
   const reason = officialReason(state, draft)
   const playReason = reason ?? (finished ? 'This attempt has ended' : null)
@@ -150,7 +151,7 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
   const revealed = finished && (progress?.currentAttempt ? progress.currentAttempt.status === 'REVEALED' : Boolean(progress?.answerRevealed))
   const dock = revealed
     ? <WithNextLevel services={services} puzzle={puzzle}>{next => <RevealedPanel onNext={next ? () => onNext(next) : undefined} onHome={onHome} />}</WithNextLevel>
-    : <Dock inputEnabled={active !== null && !editBlocked} officialBlock={playReason} checking={state.busy === 'submit'} onDigit={write} onClear={clear}
+    : <Dock inputEnabled={active !== null && !editBlocked} officialBlock={playReason} checking={state.busy === 'submit'} notes={notes} legacyNote={legacyNote} onToggleNotes={toggleNotes} onErase={erase} onClearNote={clearNote} onDigit={write} onClear={clear}
     onHint={() => open('hint')} onCheck={check} hintRef={hintRef} />
   const given = puzzle.initialRevealedMatches.length * 2
   // A lost reply outside any sheet (Check) is retried from here; sheets carry their own retry.

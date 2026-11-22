@@ -3,6 +3,7 @@ import { ApiError } from './http.ts'
 import { boardKey, type CheckedBoard } from './game-view.ts'
 import { ServerClock } from './clock.ts'
 import { SessionClient } from './session.ts'
+import { formatCandidates, parseCandidates } from './notes.ts'
 import { emptySnapshot, mergeDraft, secondsElapsed, source, terminal } from './puzzle.ts'
 import type { CommandData, CommandType, Draft, DraftStore, Envelope, PendingCommand, PuzzleData, RandomSource, SessionData, Side, BoardAnalysis } from './types.ts'
 
@@ -150,6 +151,30 @@ export class PuzzleController {
     const next = { ...draft, snapshot, dirty: true }
     this.publish({ draft: next })
     void this.persist(next).then(() => this.scheduleSync()).catch(() => undefined)
+  }
+  /** Replaces one side's pencil candidates. Refuses non-entry cells and cells holding a legacy free-text note. */
+  setCandidates(matchId: string, side: Side, values: number[]) {
+    if (!values.every(n => Number.isInteger(n) && n >= 0 && n <= 19)) return false
+    return this.writeSideNote(matchId, side, formatCandidates(values), current => parseCandidates(current) !== null)
+  }
+  /** Removes a legacy free-text side note (or any side note) for that side only. */
+  clearSideNote(matchId: string, side: Side) {
+    return this.writeSideNote(matchId, side, '', () => true)
+  }
+  private writeSideNote(matchId: string, side: Side, text: string, allowed: (current: string) => boolean) {
+    const { data, draft, pending, conflict } = this.state
+    if (this.editsLocked || !data || !draft || conflict || this.state.loading || terminal(data.data.progress) || pending) return false
+    if (!data.data.puzzle.matches.some(match => match.id === matchId) || source(data.data.puzzle, draft.snapshot, matchId, side) !== 'entry') return false
+    const existing = draft.snapshot.notes[matchId]
+    if (!allowed(existing?.[side] ?? '')) return false
+    if ((existing?.[side] ?? '') === text) return true
+    const snapshot = JSON.parse(JSON.stringify(draft.snapshot)) as Draft['snapshot']
+    snapshot.notes[matchId] = { home: existing?.home ?? '', away: existing?.away ?? '', match: existing?.match ?? '', [side]: text }
+    snapshot.updatedAt = new Date().toISOString()
+    const next = { ...draft, snapshot, dirty: true }
+    this.publish({ draft: next })
+    void this.persist(next).then(() => this.scheduleSync()).catch(() => undefined)
+    return true
   }
   private scheduleSync() {
     clearTimeout(this.saveTimer)
