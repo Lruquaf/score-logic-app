@@ -53,6 +53,7 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
   const [mounted, setMounted] = useState(false)
   const headingRef = useRef<Text_ | null>(null)
   const wasVisible = useRef(false)
+  const pendingReturn = useRef(false)
   const sheetHeight = useSharedValue(windowHeight)
   const y = useSharedValue(windowHeight)
   const fade = useSharedValue(0)
@@ -62,6 +63,7 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
 
   useEffect(() => {
     if (visible) {
+      pendingReturn.current = false
       setMounted(true)
       fade.set(withTiming(1, { duration: reduced ? 150 : motion.press * 2, easing: Easing.bezier(...motion.easeOut) }))
       if (reduced) y.set(0)
@@ -75,11 +77,19 @@ export function Sheet({ visible, title, onClose, children, testID, returnFocus }
     wasVisible.current = false
     fade.set(withTiming(0, { duration: EXIT_MS }))
     if (!reduced) y.set(withTiming(sheetHeight.get(), { duration: EXIT_MS, easing: Easing.bezier(...motion.easeOut) }))
-    const opener = findNodeHandle(returnFocus?.current ?? null)
-    if (opener != null) AccessibilityInfo.setAccessibilityFocus(opener)
+    pendingReturn.current = true
     const timer = setTimeout(() => setMounted(false), EXIT_MS)
     return () => clearTimeout(timer)
   }, [visible, reduced, fade, y, sheetHeight, returnFocus])
+
+  // Return focus only after the modal overlay is gone and the scope has un-hidden the background;
+  // focusing a hidden element fails silently on VoiceOver and TalkBack.
+  useEffect(() => {
+    if (mounted || !pendingReturn.current) return
+    pendingReturn.current = false
+    const opener = findNodeHandle(returnFocus?.current ?? null)
+    if (opener != null) AccessibilityInfo.setAccessibilityFocus(opener)
+  }, [mounted, returnFocus])
 
   useEffect(() => {
     if (!visible) return

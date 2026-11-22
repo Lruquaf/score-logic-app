@@ -62,6 +62,7 @@ test('Sheet focuses its heading, escape closes it and focus returns to the opene
   const tags = new Map<unknown, number>()
   const rn = require('react-native')
   const handle = jest.spyOn(rn, 'findNodeHandle').mockImplementation((node: unknown) => node ? (tags.get(node) ?? (tags.set(node, tags.size + 1), tags.size)) : null)
+  jest.useFakeTimers()
   const onClose = jest.fn()
   const ref = createRef<React.ComponentRef<typeof View>>()
   const view = await render(<Harness visible={false} onClose={onClose} returnFocus={ref} />)
@@ -73,10 +74,18 @@ test('Sheet focuses its heading, escape closes it and focus returns to the opene
   await fireEvent(screen.getByTestId('sheet'), 'accessibilityEscape')
   expect(onClose).toHaveBeenCalledTimes(1)
   await view.rerender(<Harness visible={false} onClose={onClose} returnFocus={ref} />)
+  // Not yet: the overlay is still animating out and the background is restored first.
+  expect(focus).toHaveBeenCalledTimes(1)
+  let hiddenAtCall: unknown = 'unset'
+  focus.mockImplementation(() => { hiddenAtCall = screen.getByTestId('sheet-behind', { includeHiddenElements: true }).props.accessibilityElementsHidden })
+  await act(async () => { jest.advanceTimersByTime(250) })
   expect(focus).toHaveBeenCalledTimes(2)
+  expect(focus.mock.calls[1][0]).toBe(tags.get(ref.current))
   expect(focus.mock.calls[1][0]).not.toBe(headingHandle)
+  expect(hiddenAtCall).toBeFalsy()
   focus.mockRestore()
   handle.mockRestore()
+  jest.useRealTimers()
 })
 
 test('Sheet hides the content behind it from accessibility', async () => {
