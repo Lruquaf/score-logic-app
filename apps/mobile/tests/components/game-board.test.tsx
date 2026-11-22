@@ -1,0 +1,195 @@
+import React from 'react'
+import { AccessibilityInfo, Dimensions } from 'react-native'
+import { act, fireEvent, render, screen, userEvent, waitFor, within } from '@testing-library/react-native'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { nativeSessionDataSchema } from '@scorelogic/contracts'
+import { AppRoot } from '../../src/ui/navigation/RootStack'
+import { FinalTable } from '../../src/ui/screens/game/FinalTable'
+import { SessionClient } from '../../src/core/session'
+import { PuzzleController } from '../../src/core/controller'
+import { LifecycleCoordinator, MobileRuntime } from '../../src/core/runtime'
+import { examplePuzzle } from '../../src/design/fixtures'
+import type { Puzzle } from '../../src/core/types'
+import type { Services } from '../../src/ui/services'
+import { clone, envelope, identity, json, origin, progress, random, store, vault } from '../helpers'
+
+const mockTableRender = jest.fn()
+jest.mock('../../src/ui/screens/game/FinalTable', () => {
+  const actual = jest.requireActual('../../src/ui/screens/game/FinalTable'), React = jest.requireActual('react')
+  return { ...actual, FinalTable: (props: object) => { mockTableRender(); return React.createElement(actual.FinalTable, props) } }
+})
+const mockEntrance = jest.fn()
+jest.mock('../../src/ui/motion/entrance', () => {
+  const actual = jest.requireActual('../../src/ui/motion/entrance')
+  return { ...actual, useEntrance: (group: string, index: number, enabled: boolean) => { mockEntrance(group, index, enabled); return actual.useEntrance(group, index, enabled) } }
+})
+
+beforeEach(() => {
+  jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false)
+  jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({ remove: jest.fn() })
+})
+afterEach(() => { jest.restoreAllMocks() })
+
+// Example board: m0 Northbank 2-1 Athletic and m3 Athletic 3-0 Rovers are given; m1 is Northbank vs Rovers.
+async function game(id = 'ckscorepuzzledaily000000001') {
+  const current = examplePuzzle(id) as Puzzle, canonical = progress(current), database = store(), saved = vault(), rng = random()
+  const commands: string[] = []
+  await saved.set('session', identity())
+  const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async (url, request) => {
+    if (url.endsWith('/commands')) {
+      const body = JSON.parse(String(request?.body)); commands.push(body.type); canonical.revision++
+      if (body.type === 'progress') canonical.currentState = clone(body.payload.progress)
+      return json(envelope({ commandId: body.commandId, revision: canonical.revision, result: { progress: canonical } }))
+    }
+    return json(envelope({ puzzle: current, progress: canonical }))
+  })
+  const controller = new PuzzleController(client, database, rng), runtime = new MobileRuntime(client, database, controller)
+  await runtime.start()
+  const services: Services = { controller, runtime, client, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev' } }
+  const view = await render(<SafeAreaProvider><AppRoot services={services} /></SafeAreaProvider>)
+  await userEvent.press(screen.getByRole('button', { name: "Today's puzzle" }))
+  await screen.findByTestId('game-screen')
+  return { services, view, commands, close: async () => { await act(async () => { await controller.onBackground() }); await view.unmount(); controller.dispose() } }
+}
+// Labels follow spec §10 and name only the team, so Northbank's home cells in m1 and m2 share one; [0] is the first in fixture order.
+const cell = (label: string) => screen.getAllByRole('button', { name: label })[0]
+const draft = (h: { services: Services }) => h.services.controller.getSnapshot().draft!.snapshot.inputs
+
+test('Final Table rows speak position and every metric without relying on column abbreviations', async () => {
+  await render(<FinalTable puzzle={examplePuzzle() as Puzzle} feedback={null} />)
+  const row = screen.getByLabelText('Position 1. United. Played 3, won 2, drawn 1, lost 0, goals for 5, goals against 2, points 7.')
+  expect(row.props.accessible).toBe(true)
+  for (const column of ['P', 'W', 'D', 'L', 'GF', 'GA', 'PTS']) expect(screen.getByText(column, { includeHiddenElements: true })).toBeTruthy()
+  expect(screen.queryByText('GD', { includeHiddenElements: true })).toBeNull()
+})
+
+test('tapping a cell and pressing keypad 2 writes the score and moves focus to the next empty entry cell', async () => {
+  const h = await game()
+  try {
+    expect(screen.getByRole('button', { name: '2' })).toBeDisabled()
+    await userEvent.press(cell('Northbank home score, empty, entered'))
+    expect(cell('Northbank home score, empty, entered')).toBeSelected()
+    await userEvent.press(screen.getByRole('button', { name: '2' }))
+    expect(draft(h).m1.home).toBe(2)
+    expect(cell('Northbank home score, 2, entered')).not.toBeSelected()
+    expect(cell('Rovers away score, empty, entered')).toBeSelected()
+  } finally { await h.close() }
+})
+
+test('backspace clears the active cell; given cells cannot be activated', async () => {
+  const h = await game()
+  try {
+    await userEvent.press(cell('Northbank home score, 2, given'))
+    expect(cell('Northbank home score, 2, given')).toBeDisabled()
+    expect(screen.getByRole('button', { name: '2' })).toBeDisabled()
+    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(screen.getByRole('button', { name: '5' }))
+    await userEvent.press(cell('Northbank home score, 5, entered'))
+    await userEvent.press(screen.getByRole('button', { name: 'Clear score' }))
+    expect(draft(h).m1.home).toBeNull()
+    expect(cell('Northbank home score, empty, entered')).toBeSelected()
+    await userEvent.press(screen.getByRole('button', { name: '3' }))
+    await userEvent.press(cell('Northbank home score, 3, entered'))
+    await userEvent.press(screen.getByRole('button', { name: 'Erase' }))
+    expect(draft(h).m1.home).toBeNull()
+  } finally { await h.close() }
+})
+
+test('10+ opens a picker for 10–19 and rejects 20', async () => {
+  const h = await game()
+  try {
+    expect(screen.getByRole('button', { name: '10 or more' })).toBeDisabled()
+    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(screen.getByRole('button', { name: '10 or more' }))
+    for (let value = 10; value <= 19; value++) expect(screen.getByRole('button', { name: String(value) })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '20' })).toBeNull()
+    await userEvent.press(screen.getByRole('button', { name: '14' }))
+    expect(draft(h).m1.home).toBe(14)
+    expect(screen.queryByRole('button', { name: '19' })).toBeNull()
+    let accepted = true
+    await act(() => { accepted = h.services.controller.setScore('m1', 'away', '20') })
+    expect(accepted).toBe(false)
+    expect(draft(h).m1.away).toBeNull()
+  } finally { await h.close() }
+})
+
+test('score cells distinguish empty and zero in their accessibility label', async () => {
+  const h = await game()
+  try {
+    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(screen.getByRole('button', { name: '0' }))
+    expect(draft(h).m1.home).toBe(0)
+    expect(cell('Northbank home score, 0, entered')).toBeVisible()
+    expect(screen.getAllByRole('button', { name: 'Northbank home score, empty, entered' })).toHaveLength(1)
+  } finally { await h.close() }
+})
+
+test('at fontScale 2 the scoreboard block is not sticky and digits cap their multiplier at 1.3', async () => {
+  const window = Dimensions.get('window'), device = Dimensions.get('screen')
+  // The React Native jest mock reports fontScale 2 by default; start from 100 % text.
+  await act(async () => { Dimensions.set({ window: { ...window, width: 390, height: 844, fontScale: 1 }, screen: device }) })
+  const h = await game()
+  try {
+    expect(screen.getByTestId('game-scroll').props.stickyHeaderIndices).toEqual([0])
+    await act(async () => { Dimensions.set({ window: { ...window, fontScale: 2 }, screen: device }) })
+    expect(screen.getByTestId('game-scroll').props.stickyHeaderIndices ?? []).toEqual([])
+    expect(within(cell('Northbank home score, 2, given')).getByText('2').props.maxFontSizeMultiplier).toBe(1.3)
+    expect(within(screen.getByRole('button', { name: '7' })).getByText('7').props.maxFontSizeMultiplier).toBe(1.3)
+  } finally { await act(async () => { Dimensions.set({ window, screen: device }) }); await h.close() }
+})
+
+test('timer ticks update only the clock leaf and do not redraw the board', async () => {
+  const intervals = jest.spyOn(global, 'setInterval')
+  const h = await game(), changes = jest.fn(), unsubscribe = h.services.controller.subscribe(changes)
+  try {
+    await waitFor(() => expect(h.services.controller.getSnapshot().loading).toBe(false))
+    const elapsed = jest.spyOn(h.services.controller, 'elapsed').mockReturnValue(9001)
+    mockTableRender.mockClear(); changes.mockClear()
+    const tick = intervals.mock.calls.find(call => call[1] === 1000)![0] as () => void
+    await act(() => { tick(); tick(); tick() })
+    expect(elapsed).toHaveBeenCalled()
+    expect(screen.getByLabelText('Elapsed time 150:01')).toBeTruthy()
+    expect(mockTableRender).not.toHaveBeenCalled(); expect(changes).not.toHaveBeenCalled()
+  } finally { unsubscribe(); await h.close() }
+})
+
+test('tablet resize and fold-sized reflow preserve the current draft and attempt without another command', async () => {
+  const window = Dimensions.get('window'), device = Dimensions.get('screen')
+  const h = await game()
+  try {
+    await userEvent.press(cell('Northbank home score, empty, entered'))
+    await userEvent.press(screen.getByRole('button', { name: '9' }))
+    await act(async () => { await h.services.controller.onBackground() })
+    const attempt = h.services.controller.getSnapshot().draft!.attemptId, writes = h.commands.length
+    for (const [width, height, fontScale] of [[1024, 768, 1], [375, 812, 1], [540, 720, 2]]) {
+      await act(async () => { Dimensions.set({ window: { ...window, width, height, fontScale }, screen: device }) })
+      expect(screen.queryByTestId('game-two-panel') !== null).toBe(width === 1024)
+      const current = h.services.controller.getSnapshot().draft!
+      expect(current.attemptId).toBe(attempt); expect(current.snapshot.inputs.m1.home).toBe(9)
+      expect(h.services.controller.getSnapshot().localSaved).toBe(true)
+      expect(cell('Northbank home score, 9, entered')).toBeVisible()
+    }
+    expect(h.commands).toHaveLength(writes)
+  } finally { await act(async () => { Dimensions.set({ window, screen: device }) }); await h.close() }
+})
+
+test('first open plays the entrance once; reopening the same puzzle does not', async () => {
+  mockEntrance.mockClear()
+  const h = await game('ckscorepuzzledaily000000042')
+  try {
+    await waitFor(() => expect(mockEntrance.mock.calls.some(call => call[2] === true)).toBe(true))
+    expect(mockEntrance.mock.calls.some(call => call[0] === 'fixture')).toBe(true)
+    // Any touch completes the opening at once.
+    mockEntrance.mockClear()
+    await fireEvent(screen.getByTestId('game-screen'), 'touchStart')
+    expect(mockEntrance).toHaveBeenCalled()
+    expect(mockEntrance.mock.calls.every(call => call[2] === false)).toBe(true)
+    await userEvent.press(screen.getByRole('button', { name: 'Back' }))
+    mockEntrance.mockClear()
+    await userEvent.press(screen.getByRole('button', { name: "Today's puzzle" }))
+    await screen.findByTestId('game-screen')
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+    expect(mockEntrance).toHaveBeenCalled()
+    expect(mockEntrance.mock.calls.every(call => call[2] === false)).toBe(true)
+  } finally { await h.close() }
+})

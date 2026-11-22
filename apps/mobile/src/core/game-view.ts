@@ -1,4 +1,5 @@
-import type { Draft, Feedback, Puzzle, Scores } from './types.ts'
+import type { Draft, Feedback, Puzzle, Scores, Side, Snapshot } from './types.ts'
+import { source } from './puzzle.ts'
 export interface CheckedBoard { owner: string; puzzleId: string; attemptId: string | null; key: string; feedback: Feedback }
 export function boardKey(puzzle: Puzzle, inputs: Scores) { return JSON.stringify(puzzle.matches.map(match => [match.id, inputs[match.id]?.home ?? null, inputs[match.id]?.away ?? null])) }
 export function checkedFeedback(puzzle: Puzzle, draft: Draft, checked: CheckedBoard | null) {
@@ -12,3 +13,15 @@ export function feedbackMarks(feedback: Feedback | null, matchId: string, side: 
   }
 }
 export function twoPanelLayout(width: number, height: number, fontScale: number) { return width >= 900 && height >= 650 && fontScale <= 1.2 }
+
+export type CellRef = { matchId: string; side: Side }
+/** Next empty entry cell after `from`, in fixture order (home, then away), wrapping to the start; null when none is left. */
+export function nextEditableCell(puzzle: Puzzle, snapshot: Snapshot, from: CellRef | null): CellRef | null {
+  const cells = puzzle.matches.flatMap(match => (['home', 'away'] as const).map(side => ({ matchId: match.id, side })))
+  const start = from ? cells.findIndex(cell => cell.matchId === from.matchId && cell.side === from.side) + 1 : 0
+  for (let step = 0; step < cells.length; step++) {
+    const cell = cells[(start + step) % cells.length]
+    if (source(puzzle, snapshot, cell.matchId, cell.side) === 'entry' && (snapshot.inputs[cell.matchId]?.[cell.side] ?? null) === null) return cell
+  }
+  return null
+}

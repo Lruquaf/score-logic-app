@@ -14,6 +14,7 @@ import { useReducedMotion } from '../motion/useReducedMotion.ts'
 import { color, space } from '../theme/tokens.ts'
 import { HomePlaceholder, Placeholder } from '../screens/Placeholder.tsx'
 import { FullScreenState } from '../screens/states/FullScreenState.tsx'
+import { GameScreen } from '../screens/game/GameScreen.tsx'
 import { OfflineStrip } from '../screens/states/OfflineStrip.tsx'
 import { SessionGate } from '../screens/states/SessionGate.tsx'
 import { routeForIntent } from './intent.ts'
@@ -25,10 +26,17 @@ export type RootParams = {
 }
 const Stack = createNativeStackNavigator<RootParams>()
 
-/** Loads the target through the lifecycle coordinator. The real board replaces the placeholder in a later task. */
-function GameRoute({ services, target }: { services: Services; target: string }) {
+/** Loads the target through the lifecycle coordinator and shows the board only once it belongs to this route. */
+function Board({ services, target, onSolved, onBack }: { services: Services; target: string; onSolved: (puzzleId: string) => void; onBack: () => void }) {
   useFocusEffect(useCallback(() => services.lifecycle.focus(target), [services.lifecycle, target]))
-  return <Placeholder title="Game" />
+  const state = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
+  const samePuzzle = services.controller.target === target && (target === 'daily' ? state.data?.data.puzzle.mode === 'daily' : state.data?.data.puzzle.id === target)
+  if (samePuzzle && state.draft) return <GameScreen services={services} target={target} onSolved={onSolved} onBack={onBack} />
+  // Real loading skeletons replace this surface later (Task 13).
+  const failed = Boolean(state.error) && !state.loading && services.controller.target === target
+  return failed
+    ? <FullScreenState icon="offline" title="Could not open this puzzle" body={state.error} actions={[{ title: 'Try again', variant: 'primary', onPress: () => { void services.controller.load(target) } }, { title: 'Back', variant: 'light', onPress: onBack }]} />
+    : <FullScreenState icon="timer" title="Opening your puzzle" pendingLabel="Loading your puzzle" actions={[]} />
 }
 
 export function AppRoot({ services }: { services: Services }) {
@@ -98,7 +106,7 @@ export function AppRoot({ services }: { services: Services }) {
           <Stack.Navigator screenOptions={{ headerShown: false, animation: reducedMotion ? 'fade' : 'default', gestureEnabled: !state.transition, contentStyle: { backgroundColor: color.paper } }}>
             <Stack.Screen name="Home">{() => <HomePlaceholder onStats={() => navigation.navigate('Stats')} onAccount={() => navigation.navigate('Account')} onGame={openGame} />}</Stack.Screen>
             <Stack.Screen name="Pack">{() => <Placeholder title="Pack" />}</Stack.Screen>
-            <Stack.Screen name="Game">{({ route }: NativeStackScreenProps<RootParams, 'Game'>) => <GameRoute services={services} target={route.params.target} />}</Stack.Screen>
+            <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} />}</Stack.Screen>
             <Stack.Screen name="Solved">{() => <Placeholder title="Solved" />}</Stack.Screen>
             <Stack.Screen name="Stats">{() => <Placeholder title="Stats" />}</Stack.Screen>
             <Stack.Screen name="Account">{() => <Placeholder title="Account" />}</Stack.Screen>
