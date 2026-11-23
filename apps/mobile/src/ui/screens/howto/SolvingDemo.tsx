@@ -30,8 +30,8 @@ function Goals({ value, on, reduced }: { value: number; on: boolean; reduced: bo
   return (
     <View testID={on ? 'demo-goals-on' : undefined} style={styles.goals}>
       <Glow on={on} reduced={reduced} tone="cell" />
-      <Animated.View style={light}><Txt variant="body" weight={600} color={color.boardInk} maxFontSizeMultiplier={1.6} style={styles.num}>{value}</Txt></Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.center, dark]}><Txt variant="body" weight={800} color={color.ink} maxFontSizeMultiplier={1.6} style={styles.num}>{value}</Txt></Animated.View>
+      <Animated.View style={light}><Txt variant="body" weight={600} color={color.boardInk} maxFontSizeMultiplier={1.6} style={styles.digitGF}>{value}</Txt></Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.center, dark]}><Txt variant="body" weight={800} color={color.ink} maxFontSizeMultiplier={1.6} style={styles.digitGF}>{value}</Txt></Animated.View>
     </View>
   )
 }
@@ -173,6 +173,8 @@ const styles = StyleSheet.create({
   numBox: { flex: 1, alignItems: 'center' },
   goals: { minWidth: 28, minHeight: 22, alignItems: 'center', justifyContent: 'center' },
   center: { alignItems: 'center', justifyContent: 'center' },
+  // No flex here: in this auto-height column, native Yoga grows a flex child to the scroll view's open height.
+  digitGF: { textAlign: 'center', fontVariant: ['tabular-nums'] },
   fixtures: { backgroundColor: color.card, borderRadius: 16, paddingVertical: space(1.5), paddingHorizontal: space(2.5), gap: space(1), boxShadow: '0 4px 14px rgba(23,75,54,0.08)' },
   fill: { borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   mark: { backgroundColor: color.markSoft },

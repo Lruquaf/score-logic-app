@@ -211,6 +211,28 @@ describe('solving demo', () => {
     } finally { Object.defineProperty(Platform, 'OS', { configurable: true, get: () => os }) }
   })
 
+  // Regression: the GF digit had `flex: 1` inside an auto-height column. react-native-web sizes it to its content, but
+  // native Yoga grew it to the scroll view's open height, so the board covered the whole card on Android.
+  // Jest has no layout engine, so guard the cause: a growing child only inside a row or a box of definite height.
+  test('nothing grows vertically inside an auto-height column', async () => {
+    await render(<SolvingDemo active reduced={false} />)
+    type Node = { type: string; props: { style?: unknown }; children: (Node | string)[] | null }
+    const offenders: string[] = []
+    const visit = (node: Node, parent: Node | null) => {
+      const style = StyleSheet.flatten(node.props.style as never) ?? {}
+      const grows = (style.flex ?? 0) > 0 || (style.flexGrow ?? 0) > 0
+      if (grows && parent) {
+        const box = StyleSheet.flatten(parent.props.style as never) ?? {}
+        const row = box.flexDirection === 'row' || box.flexDirection === 'row-reverse'
+        const definite = typeof box.height === 'number' || box.position === 'absolute'
+        if (!row && !definite) offenders.push(`${node.type} ${JSON.stringify(node.children?.filter(c => typeof c === 'string'))}`)
+      }
+      for (const child of node.children ?? []) if (typeof child !== 'string') visit(child, node)
+    }
+    visit(screen.toJSON() as unknown as Node, null)
+    expect(offenders).toEqual([])
+  })
+
   test('every control is a labelled button of at least 44 pt', async () => {
     await render(<SolvingDemo active reduced={false} />)
     for (const name of ['Previous step', 'Pause demo', 'Replay demo', 'Next step']) {
