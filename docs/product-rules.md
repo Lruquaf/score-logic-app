@@ -339,9 +339,17 @@ observed      = round(12
   - Aktif bölüm, son etkinlikten (heartbeat, kayıt, hint, Check, Reveal) 5 dakika sonra
     saymayı bırakır; böylece `pause` ulaşmasa bile açık bırakılan seviye gece boyunca
     süre biriktirmez. Bu sınırdan sonraki ilk etkinlik sayımı o andan yeniden başlatır.
-  - Duraklatılmış attempt'e gelen geç bir kayıt sayımı yeniden başlatmaz; yalnız `resume`
-    başlatır. Çözüm, Reveal veya terk etme anında çalışan bölüm sınırlı haliyle eklenir
-    ve süre attempt üzerinde sabitlenir.
+  - Duraklatılmış attempt'te board etkinliği (kayıt, hint, Check, Reveal) çalışan bölümü
+    yeniden başlatmaz; yalnız `resume` başlatır. Ancak hamle oyuncunun oynadığını gösterir
+    (web istemcisi `resume` göndermez; native `resume` kaybolabilir veya rate limit'e
+    takılabilir): her hamlede son etkinlikten bu yana geçen süre, en çok 5 dakika olmak
+    üzere eklenir. Böylece hamleler arası süre çalışan bölüm gibi sayılır.
+  - Aktarımda tam saniyeler `elapsedTimeSec`'e geçer; sınır dolmamışsa saniyenin kesri
+    çalışan bölümde kalır (sık heartbeat veya kayıt süreyi eksik saymaz). Duraklatılmış
+    attempt'teki hamle kredisinde kesir atılır (hamle başına 1 saniyeden az).
+  - Çözüm veya Reveal anında çalışan bölüm (ya da duraklatılmışsa hamle kredisi) sınırlı
+    haliyle eklenir ve süre attempt üzerinde sabitlenir. Yeni attempt başlatma veya
+    birleştirme kaynaklı terk etmede yalnız çalışan bölüm eklenir.
 - Yeni daily/puzzle, kendi süre durumunu kullanır. O puzzle için önceki ilerleme yoksa
   timer sıfırdan başlar; eski günün notları/girdileri/süresi kendi taslağında korunur.
 - Timer cleanup işlemi yalnız oluşturulduğu saat durumunu durdurabilir; sonradan
@@ -382,8 +390,15 @@ Ana arayüzdeki “Solved” metriği `uniquePuzzlesSolved` anlamına gelir.
 - Süre `WALL` modunda `PuzzleAttempt.startedAt` ile sunucu saati arasından, `ACTIVE`
   modunda biriken aktif saniyeler (`elapsedTimeSec`) ile çalışan bölümden
   (`activeSince`, 5 dakikalık etkinlik sınırıyla) hesaplanır ve terminal durumda attempt
-  üzerine sabitlenir. Guest→hesap birleştirme ve zorluk kalibrasyonu aynı değeri kullanır.
-  İstemcinin gönderdiği süre resmi metriği belirlemez.
+  üzerine sabitlenir. Guest→hesap birleştirme aynı değeri kullanır. İstemcinin
+  gönderdiği süre resmi metriği belirlemez.
+- Zorluk kalibrasyonunun median/P75 çözüm süresi yalnız `WALL` attempt'lerinden
+  hesaplanır; `ACTIVE` çözümler çözüm/terk sayılarına girer ama süre yüzdeliklerine
+  girmez. `ACTIVE` veri yeterli hacme ulaşınca ayrı kalibre edilmesi ayrı karardır.
+- Ürün kararı: best attempt seçimi ve stats süre metrikleri iki modu ayırmadan
+  `elapsedTimeSec` ile karşılaştırır. `ACTIVE` süre genelde daha kısa olduğundan, mobil
+  istemciye geçişten sonraki bir replay eski `WALL` en iyi süresini daha kolay geçebilir;
+  bu kabul edilmiştir ve geçmiş kayıtlar yeniden hesaplanmaz.
 - Hint sayısı/türleri ve answer reveal durumu yalnız sunucu eylemleriyle değiştirilir.
 - `UserPuzzleProgress.currentAttempt`, `firstAttempt` ve `bestAttempt` referansları ekranlar
   için türetilmiş özettir; attempt/event geçmişinin yerine geçmez.
