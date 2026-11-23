@@ -3,14 +3,14 @@ import { connection } from 'next/server'
 
 import { Analytics } from '@/components/Analytics'
 import { QueryProvider } from '@/components/providers/QueryProvider'
-import { resolveMetadataBase } from '@/lib/share-preview/metadata'
+import { getSiteMetadataBase } from '@/lib/share-preview/metadata'
 
 import '@/app/globals.css'
 
 export function generateMetadata(): Metadata {
   return {
     // Read per request so the canonical origin follows the deployed AUTH_URL.
-    metadataBase: resolveMetadataBase(process.env.AUTH_URL ?? process.env.NEXTAUTH_URL),
+    metadataBase: getSiteMetadataBase(),
     title: {
       default: 'ScoreLogic',
       template: '%s | ScoreLogic'
