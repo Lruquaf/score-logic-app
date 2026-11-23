@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { ZodError } from 'zod'
@@ -26,6 +27,39 @@ export function apiMeta(now = new Date()) {
   }
   return { apiVersion: '1' as const, serverTime: now.toISOString(), businessDate, timeZone, nextDailyAt: nextDateCache.next }
 }
+// Client contract capability. Installed apps (contract 1.2) parse attempt
+// summaries strictly, so fields added in 1.3 are removed from every v1 response
+// unless the request declares `X-ScoreLogic-Contract: 1.3` or newer. Stored
+// command receipts keep the full shape; stripping happens when serializing.
+export const CONTRACT_HEADER = 'x-scorelogic-contract'
+export const ACTIVE_TIMING_CONTRACT = '1.3'
+const contractScope = new AsyncLocalStorage<{ activeTiming: boolean }>()
+export function supportsActiveTiming(request: Request) {
+  const match = /^(\d+)\.(\d+)(?:\.\d+)?$/.exec(request.headers.get(CONTRACT_HEADER)?.trim() ?? '')
+  if (!match) return false
+  const major = Number(match[1]), minor = Number(match[2])
+  return major > 1 || major === 1 && minor >= 3
+}
+export function withClientContract<T>(request: Request, operation: () => T): T {
+  return contractScope.run({ activeTiming: supportsActiveTiming(request) }, operation)
+}
+function isAttemptSummary(value: Record<string, unknown>) {
+  return typeof value.id === 'string' && 'submissionCount' in value && 'kind' in value && 'status' in value
+}
+/** Removes 1.3 attempt timing fields anywhere in a v1 payload for 1.2 clients. */
+export function shapeForClientContract<T>(value: T): T {
+  if (contractScope.getStore()?.activeTiming) return value
+  const strip = (item: unknown): unknown => {
+    if (Array.isArray(item)) return item.map(strip)
+    if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype) return item
+    const record = item as Record<string, unknown>
+    const attempt = isAttemptSummary(record)
+    return Object.fromEntries(Object.entries(record)
+      .filter(([key]) => !(attempt && (key === 'timingMode' || key === 'activeSince')))
+      .map(([key, entry]) => [key, strip(entry)]))
+  }
+  return strip(value) as T
+}
 function headersFor(response: NextResponse) {
   response.headers.set('Cache-Control', 'private, no-store')
   response.headers.set('Vary', 'Authorization, Cookie')
@@ -33,10 +67,11 @@ function headersFor(response: NextResponse) {
   return response
 }
 export function v1Success<T>(data: T, status = 200) {
-  return headersFor(NextResponse.json({ data, meta: apiMeta() }, { status }))
+  return headersFor(NextResponse.json({ data: shapeForClientContract(data), meta: apiMeta() }, { status }))
 }
 export function v1Error(status: number, code: string, message: string, details?: Record<string, unknown>) {
-  return headersFor(NextResponse.json({ error: { code, message, ...(details ? { details } : {}) }, meta: apiMeta() }, { status }))
+  // Conflict details carry canonical progress, so they are shaped too.
+  return headersFor(NextResponse.json({ error: { code, message, ...(details ? { details: shapeForClientContract(details) } : {}) }, meta: apiMeta() }, { status }))
 }
 export function v1Caught(error: unknown, context: string) {
   if (error instanceof NativeAuthError) return v1Error(error.status, error.code, error.message, error.details)
@@ -57,8 +92,10 @@ export async function adaptLegacyResponse(response: Response) {
   return converted
 }
 export async function v1Read<Args extends unknown[]>(request: NextRequest, handler: (request: NextRequest, ...args: Args) => Promise<Response>, ...args: Args) {
-  try {
-    await requireNativeRequest(request)
-    return await adaptLegacyResponse(await handler(request, ...args))
-  } catch (error) { return v1Caught(error, 'Native API read') }
+  return withClientContract(request, async () => {
+    try {
+      await requireNativeRequest(request)
+      return await adaptLegacyResponse(await handler(request, ...args))
+    } catch (error) { return v1Caught(error, 'Native API read') }
+  })
 }

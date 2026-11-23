@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { NextRequest } from 'next/server'
 
 import { sampleDailyPuzzlePrivate, sampleProgressEnvelope } from '@/lib/fixtures/samplePuzzle'
-import { puzzleCommandResponseSchema, puzzleCommandSchema } from '@/packages/contracts/src'
+import { jsonResponse } from '@/lib/api/http'
+import { sampleDailyPuzzlePublic } from '@/lib/fixtures/samplePuzzle'
+import { puzzleCommandResponseSchema, puzzleCommandSchema, puzzleDataSchema } from '@/packages/contracts/src'
+import { legacyCommandResultSchema, legacyPuzzleDataSchema } from '../contracts/legacy-contract-1.2'
 
 // A small in-memory stand-in for the rows runPuzzleMutation touches. It runs the
 // real dispatcher, receipt and revision code; PostgreSQL locking is covered by
@@ -104,11 +107,15 @@ vi.mock('@/lib/db/prisma', () => {
   return { prisma: client }
 })
 
-async function send(type: 'resume' | 'pause' | 'progress' | 'hint' | 'submit' | 'reveal', options: { baseRevision?: number; commandId?: string; payload?: Row } = {}) {
+// New clients declare contract 1.3; `contract: null` is an installed 1.2 app.
+const headersFor = (contract: string | null = '1.3') => ({
+  authorization: 'Bearer test', 'content-type': 'application/json', ...(contract ? { 'x-scorelogic-contract': contract } : {})
+})
+async function send(type: 'resume' | 'pause' | 'progress' | 'hint' | 'submit' | 'reveal', options: { baseRevision?: number; commandId?: string; payload?: Row; contract?: string | null } = {}) {
   const { nativePuzzleCommand } = await import('@/lib/services/mobile-api')
   const body = { type, commandId: options.commandId ?? randomUUID(), baseRevision: options.baseRevision ?? db.progress.revision, payload: options.payload ?? { attemptId: ATTEMPT_ID } }
   const response = await nativePuzzleCommand(new NextRequest(`https://scorelogic.test/api/v1/puzzles/${PUZZLE_ID}/commands`, {
-    method: 'POST', headers: { authorization: 'Bearer test', 'content-type': 'application/json' }, body: JSON.stringify(body)
+    method: 'POST', headers: headersFor(options.contract), body: JSON.stringify(body)
   }), PUZZLE_ID)
   return { status: response.status, json: await response.json() }
 }
@@ -228,13 +235,13 @@ describe('native resume / pause commands', () => {
     expect(result.json.data.result.attempt).toMatchObject({ timingMode: 'ACTIVE', elapsedTimeSec: 150 })
   })
 
-  it('does not resume a paused attempt on a late autosave', async () => {
+  it('does not resume a paused attempt on a late autosave and credits at most the idle cap', async () => {
     await send('resume')
     at(30)
     await send('pause')
     at(900)
     await send('progress', { payload: progressPayload() })
-    expect(db.attempt).toMatchObject({ elapsedTimeSec: 120, activeSince: null })
+    expect(db.attempt).toMatchObject({ elapsedTimeSec: 120 + 300, activeSince: null })
   })
 
   it('submits after a pause with the banked active time, not the wall clock', async () => {
@@ -245,8 +252,9 @@ describe('native resume / pause commands', () => {
     at(86_400)
     const result = await send('submit', { payload: submitPayload })
     expect(result.status).toBe(200)
-    expect(db.attempt).toMatchObject({ status: 'SOLVED', elapsedTimeSec: 130, activeSince: null })
-    expect(vi.mocked(recordFirstPuzzleCompletion).mock.calls.at(-1)?.[0]).toMatchObject({ timeTakenSec: 130 })
+    // Banked 130 s plus at most the 300 s idle cap for the move itself; never the 24 h gap.
+    expect(db.attempt).toMatchObject({ status: 'SOLVED', elapsedTimeSec: 130 + 300, activeSince: null })
+    expect(vi.mocked(recordFirstPuzzleCompletion).mock.calls.at(-1)?.[0]).toMatchObject({ timeTakenSec: 430 })
   })
 
   it('banks a running segment when the attempt is solved or revealed', async () => {
@@ -259,5 +267,87 @@ describe('native resume / pause commands', () => {
     const result = await send('reveal', { payload: { attemptId: ATTEMPT_ID, elapsedTimeSec: 99_999 } })
     expect(result.status).toBe(200)
     expect(db.attempt).toMatchObject({ status: 'REVEALED', elapsedTimeSec: 20, activeSince: null })
+  })
+
+  it('counts board moves on a paused attempt without any resume (pause, 120 s, progress, 30 s, submit)', async () => {
+    await send('resume')
+    at(40)
+    await send('pause')
+    expect(db.attempt.elapsedTimeSec).toBe(130)
+    at(160)
+    await send('progress', { payload: progressPayload(), contract: null })
+    at(190)
+    await send('submit', { payload: submitPayload, contract: null })
+    expect(db.attempt).toMatchObject({ status: 'SOLVED', elapsedTimeSec: 130 + 120 + 30, activeSince: null })
+  })
+
+  it('does not lose sub-second time to frequent heartbeats', async () => {
+    db.attempt.startedAt = T0
+    db.attempt.lastEventAt = T0
+    await send('resume')
+    for (let index = 1; index <= 10; index++) {
+      vi.setSystemTime(new Date(T0.getTime() + index * 1900))
+      await send('resume')
+    }
+    at(19)
+    await send('pause')
+    expect(db.attempt.elapsedTimeSec).toBe(19)
+  })
+
+  it('requires contract 1.3 for resume and pause', async () => {
+    for (const type of ['resume', 'pause'] as const) {
+      const result = await send(type, { contract: null })
+      expect(result.status).toBe(400)
+      expect(result.json.error.details).toMatchObject({ reason: 'CONTRACT_VERSION_REQUIRED', requiredContract: '1.3' })
+      expect((await send(type, { contract: '1.2' })).status).toBe(400)
+    }
+    expect(db.attempt.timingMode).toBe('WALL')
+    expect(db.commands.size).toBe(0)
+  })
+
+  it('serves an ACTIVE attempt to an installed 1.2 app in the old strict shape', async () => {
+    const { nativeCommandReceipt } = await import('@/lib/services/mobile-api')
+    const resumeId = randomUUID()
+    const resumed = await send('resume', { commandId: resumeId })
+    expect(resumed.json.data.result.attempt).toMatchObject({ timingMode: 'ACTIVE' })
+    at(30)
+
+    // Command result for an old client: parses strictly, keeps the server elapsed time.
+    const saveId = randomUUID(), savePayload = progressPayload(), saveBase = db.progress.revision
+    const saved = await send('progress', { payload: savePayload, contract: null, commandId: saveId, baseRevision: saveBase })
+    expect(saved.status).toBe(200)
+    const legacy = legacyCommandResultSchema.parse(saved.json.data)
+    expect(legacy.result.progress.currentAttempt).toMatchObject({ elapsedTimeSec: 120 })
+    expect(saved.json.data.result.progress.currentAttempt).not.toHaveProperty('timingMode')
+
+    // Same-UUID replay and receipt reads are stripped at read time, not store time.
+    const replay = await send('progress', { payload: savePayload, contract: null, commandId: saveId, baseRevision: saveBase })
+    expect(replay.status).toBe(200)
+    expect(legacyCommandResultSchema.safeParse(replay.json.data).success).toBe(true)
+    const receiptRequest = (contract: string | null, commandId: string) => nativeCommandReceipt(new NextRequest(
+      `https://scorelogic.test/api/v1/puzzles/${PUZZLE_ID}/commands/${commandId}`, { headers: headersFor(contract) }), PUZZLE_ID, commandId)
+    const oldReceipt = await (await receiptRequest(null, resumeId)).json()
+    expect(legacyCommandResultSchema.safeParse(oldReceipt.data).success).toBe(true)
+    const newReceipt = await (await receiptRequest('1.3', resumeId)).json()
+    expect(newReceipt.data.result.attempt).toMatchObject({ timingMode: 'ACTIVE', activeSince: T0.toISOString() })
+    expect(legacyCommandResultSchema.safeParse(newReceipt.data).success).toBe(false)
+  })
+
+  it('serves a puzzle read with an ACTIVE attempt to old and new clients', async () => {
+    const { v1Read } = await import('@/lib/api/v1')
+    const { mapPuzzleAttemptSummary } = await import('@/lib/db/mappers/attempt')
+    db.attempt = { ...db.attempt, timingMode: 'ACTIVE', activeSince: T0, lastEventAt: T0, elapsedTimeSec: 50 }
+    at(10)
+    const progress = {
+      ...sampleProgressEnvelope, puzzleId: sampleDailyPuzzlePublic.id,
+      currentState: { ...sampleProgressEnvelope.currentState!, puzzleId: sampleDailyPuzzlePublic.id },
+      currentAttempt: mapPuzzleAttemptSummary(db.attempt as never)
+    }
+    const read = async (contract: string | null) => (await v1Read(new NextRequest('https://scorelogic.test/api/v1/puzzles/x', { headers: headersFor(contract) }),
+      async () => jsonResponse({ puzzle: sampleDailyPuzzlePublic, progress }))).json()
+    const old = await read(null)
+    expect(legacyPuzzleDataSchema.parse(old.data).progress?.currentAttempt).toMatchObject({ elapsedTimeSec: 60 })
+    const current = await read('1.3')
+    expect(puzzleDataSchema.parse(current.data).progress?.currentAttempt).toMatchObject({ timingMode: 'ACTIVE', activeSince: T0.toISOString(), elapsedTimeSec: 60 })
   })
 })
