@@ -40,9 +40,14 @@ async function game(id = 'ckscorepuzzledaily000000001') {
     if (url.endsWith('/commands')) {
       const body = JSON.parse(String(request?.body)); commands.push(body.type)
       if (body.type === 'progress' && gate) { const wait = gate; gate = null; await wait }
-      canonical.revision++
+      // Active play time as the server measures it: no revision change, ACTIVE from the first resume.
+      const attempt = canonical.currentAttempt!, now = Date.now()
+      const running = () => attempt.activeSince ? Math.floor((now - Date.parse(attempt.activeSince)) / 1000) : 0
+      if (body.type === 'resume') { attempt.elapsedTimeSec = attempt.timingMode === 'ACTIVE' ? attempt.elapsedTimeSec + running() : Math.floor((now - Date.parse(attempt.startedAt)) / 1000); attempt.timingMode = 'ACTIVE'; attempt.activeSince = new Date(now).toISOString() }
+      if (body.type === 'pause') { attempt.elapsedTimeSec += running(); attempt.activeSince = null }
+      if (body.type !== 'resume' && body.type !== 'pause') canonical.revision++
       if (body.type === 'progress') canonical.currentState = clone(body.payload.progress)
-      return json(envelope({ commandId: body.commandId, revision: canonical.revision, result: { progress: canonical } }))
+      return json(envelope({ commandId: body.commandId, revision: canonical.revision, result: { progress: canonical, attempt: canonical.currentAttempt! } }))
     }
     return json(envelope({ puzzle: current, progress: canonical }))
   })
@@ -114,7 +119,7 @@ test('Hint and Check stay enabled during an autosave, and Check sent meanwhile r
     expect(screen.getByRole('button', { name: 'Check' })).toBeEnabled()
     await userEvent.press(screen.getByRole('button', { name: 'Check' }))
     await act(async () => { release(); await saving })
-    await waitFor(() => expect(h.commands).toEqual(['progress', 'submit']))
+    await waitFor(() => expect(h.commands.filter(type => type !== 'resume')).toEqual(['progress', 'submit']))
     await waitFor(() => expect(h.services.controller.getSnapshot().pending).toBe(false))
     expect(h.services.controller.getSnapshot().error).toBeNull()
   } finally { await h.close() }
@@ -193,7 +198,7 @@ test('timer ticks update only the clock leaf and do not redraw the board', async
     const tick = intervals.mock.calls.find(call => call[1] === 1000)![0] as () => void
     await act(() => { tick(); tick(); tick() })
     expect(elapsed).toHaveBeenCalled()
-    expect(screen.getByLabelText('Elapsed time 150:01')).toBeTruthy()
+    expect(screen.getByLabelText('Elapsed time 2:30:01')).toBeTruthy()
     expect(mockTableRender).not.toHaveBeenCalled(); expect(changes).not.toHaveBeenCalled()
   } finally { unsubscribe(); await h.close() }
 })
@@ -253,5 +258,27 @@ test('the entrance waits for the reduced-motion preference and ends after the st
     await act(async () => { await new Promise(done => setTimeout(done, 1100)) })
     expect(mockEntrance).toHaveBeenCalled()
     expect(mockEntrance.mock.calls.every(call => call[2] === false)).toBe(true)
+  } finally { await h.close() }
+})
+
+test('leaving the Game screen stops its clock and pauses active play time after the board is saved', async () => {
+  const h = await game()
+  try {
+    await waitFor(() => expect(h.commands).toEqual(['resume']))
+    await waitFor(() => expect(h.services.controller.getSnapshot().data!.data.progress!.currentAttempt!.activeSince).toBeTruthy())
+    expect(screen.getByLabelText(/^Elapsed time 2:30:0\d$/)).toBeTruthy()
+    await userEvent.press(cell('Northbank home score against Rovers, empty, entered'))
+    await userEvent.press(screen.getByRole('button', { name: '2' }))
+    expect(h.services.controller.getSnapshot().draft!.dirty).toBe(true)
+    await userEvent.press(screen.getAllByRole('button', { name: 'Back' })[0])
+    await screen.findByTestId('home-header')
+    await waitFor(() => expect(h.commands).toEqual(['resume', 'progress', 'pause']))
+    const attempt = h.services.controller.getSnapshot().data!.data.progress!.currentAttempt!
+    expect(attempt.activeSince).toBeNull()
+    expect(h.services.lifecycle.isTicking()).toBe(false)
+    const stopped = h.services.controller.elapsed()
+    expect(stopped).toBe(attempt.elapsedTimeSec)
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)) })
+    expect(h.services.controller.elapsed()).toBe(stopped)
   } finally { await h.close() }
 })

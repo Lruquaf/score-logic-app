@@ -188,8 +188,10 @@ export class LifecycleCoordinator {
   focus(target: string | null) {
     const lease = ++this.focusLease
     this.focused = target
+    // The game screen's focus drives active play time: the load below resumes, losing focus flushes and pauses.
+    void this.controller.setGameFocus(target !== null).catch(() => undefined)
     if (target && this.active) void this.refresh()
-    return () => { if (lease === this.focusLease) this.focused = null }
+    return () => { if (lease === this.focusLease) { this.focused = null; void this.controller.setGameFocus(false).catch(() => undefined) } }
   }
   async activity(active: boolean) { this.active = active; if (active) { this.controller.onForeground(); await this.refresh() } else await this.controller.onBackground() }
   async connectivity(online: boolean) { const returned = !this.online && online; this.online = online; this.controller.setOnline(online); if (returned && this.active) await this.refresh() }

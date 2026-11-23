@@ -42,6 +42,10 @@ export interface Attempt {
   hintTypes: string[]
   answerRevealedAt: string | null
   submissionCount: number
+  /** Contract 1.3: ACTIVE = server-measured active play time. `elapsedTimeSec` is the value at the response's meta.serverTime. */
+  timingMode?: 'WALL' | 'ACTIVE'
+  /** Non-null while an ACTIVE segment runs (display may tick locally); null when paused or idle-capped. */
+  activeSince?: string | null
 }
 export interface Snapshot {
   puzzleId: string
@@ -82,7 +86,9 @@ export interface Draft {
   snapshot: Snapshot
   dirty: boolean
 }
-export type CommandType = 'attempt' | 'progress' | 'hint' | 'submit' | 'reveal'
+export type CommandType = 'attempt' | 'progress' | 'hint' | 'submit' | 'reveal' | 'resume' | 'pause'
+/** Background active-time commands: they never change the board or its revision. */
+export type TimingCommandType = Extract<CommandType, 'resume' | 'pause'>
 export interface Command {
   commandId: string
   type: CommandType

@@ -127,6 +127,15 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     if (!path.endsWith('/commands')) return response(wrap(current))
     const command = puzzleCommandSchema.parse(JSON.parse(String(request?.body))), g = current.progress
     if (receipts.has(command.commandId)) return response(wrap(receipts.get(command.commandId)))
+    if (command.type === 'resume' || command.type === 'pause') {
+      // Active play time, as the server measures it: no revision change; the first resume moves the wall time in.
+      const attempt = g.currentAttempt!, now = Date.now(), running = attempt.activeSince ? Math.floor((now - Date.parse(attempt.activeSince)) / 1000) : 0
+      if (command.type === 'resume') Object.assign(attempt, { elapsedTimeSec: attempt.timingMode === 'ACTIVE' ? attempt.elapsedTimeSec + running : Math.max(attempt.elapsedTimeSec, Math.floor((now - Date.parse(attempt.startedAt)) / 1000)), timingMode: 'ACTIVE', activeSince: new Date(now).toISOString() })
+      else if (attempt.activeSince) Object.assign(attempt, { elapsedTimeSec: attempt.elapsedTimeSec + running, activeSince: null })
+      const timing = { commandId: command.commandId, revision: g.revision, result: { progress: copy(g), attempt: copy(attempt) } }
+      receipts.set(command.commandId, timing)
+      return response(wrap(timing))
+    }
     if (command.type === 'progress') g.currentState = copy(command.payload.progress)
     if (command.type === 'attempt') {
       const fresh = puzzleProgressStateSchema.parse(emptySnapshot(current.puzzle)), startedAt = new Date().toISOString()

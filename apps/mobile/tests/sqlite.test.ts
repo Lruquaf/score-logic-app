@@ -98,3 +98,17 @@ test('corrupt or mismatched local data is kept and reported rather than reset', 
     await assert.rejects(store.getDraft('owner-b', current.id), /Saved data could not be read/)
   } finally { db.close() }
 })
+
+test('the outbox stores and reads back resume/pause timing commands, and still refuses a timed payload', async () => {
+  const db = new DatabaseSync(':memory:')
+  try {
+    const store = await createSqliteStore(sqliteAdapter(db)), attemptId = draft().attemptId!
+    for (const type of ['resume', 'pause'] as const) {
+      const command = { owner: 'owner-a', puzzleId: current.id, body: { commandId: '00000000-0000-4000-8000-000000000009', type, baseRevision: 1, payload: { attemptId } } }
+      await store.putCommand(command)
+      assert.deepEqual(await store.commands('owner-a'), [command])
+      await store.discardCommand('owner-a', current.id)
+    }
+    await assert.rejects(store.putCommand({ owner: 'owner-a', puzzleId: current.id, body: { commandId: '00000000-0000-4000-8000-000000000010', type: 'resume', baseRevision: 1, payload: { attemptId, elapsedTimeSec: 5 } } }), /could not be read/)
+  } finally { db.close() }
+})

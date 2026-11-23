@@ -84,7 +84,8 @@ async function open(options: Options = {}) {
     if (commandFor) {
       const body = JSON.parse(String(request?.body)), made = campaignPuzzle(commandFor.id)
       commands.push({ type: body.type, payload: body.payload })
-      let next = clone(board(commandFor.id)); next.revision++
+      // Active-time commands never move the board revision.
+      let next = clone(board(commandFor.id)); if (body.type !== 'resume' && body.type !== 'pause') next.revision++
       if (body.type === 'attempt' && body.payload.forceNew) {
         const fresh = progress(made, next.revision)
         Object.assign(fresh.currentAttempt!, { id: '33333333-3333-4333-8333-333333333333', kind: 'REPLAY' })
@@ -108,7 +109,9 @@ async function open(options: Options = {}) {
   const services: Services = { controller, runtime, client, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev' } }
   const insets = { top: options.insetTop ?? 0, bottom: 0, left: 0, right: 0 }
   const view = await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets }}><AppRoot services={services} /></SafeAreaProvider>)
-  return { services, catalog, reads, commands, close: async () => { await view.unmount(); controller.dispose() } }
+  /** Board commands only: the resume/pause active-time commands are covered by their own tests. */
+  const moves = () => commands.filter(command => command.type !== 'resume' && command.type !== 'pause')
+  return { services, catalog, reads, commands, moves, close: async () => { await view.unmount(); controller.dispose() } }
 }
 
 test('Home previews the public daily without starting an attempt', async () => {
@@ -209,8 +212,8 @@ test('tapping a solved level starts one replay and opens an empty, editable boar
     await userEvent.press(await screen.findByRole('button', { name: 'Level 1, solved' }))
     expect(await screen.findByTestId('game-screen')).toBeOnTheScreen()
     await waitFor(() => expect(h.services.controller.getSnapshot().pending).toBe(false))
-    expect(h.commands.map(command => command.type)).toEqual(['attempt'])
-    expect(h.commands[0].payload).toEqual({ kind: 'REPLAY', forceNew: true })
+    expect(h.moves().map(command => command.type)).toEqual(['attempt'])
+    expect(h.moves()[0].payload).toEqual({ kind: 'REPLAY', forceNew: true })
     const attempt = h.services.controller.getSnapshot().data!.data.progress!.currentAttempt!
     expect(attempt).toMatchObject({ kind: 'REPLAY', status: 'ACTIVE' })
     const empty = screen.getAllByRole('button', { name: 'Northbank home score against Rovers, empty, entered' })[0]
@@ -218,7 +221,7 @@ test('tapping a solved level starts one replay and opens an empty, editable boar
     expect(screen.getByRole('button', { name: '2' })).toBeEnabled()
     await userEvent.press(screen.getByRole('button', { name: '2' }))
     expect(h.services.controller.getSnapshot().draft!.snapshot.inputs.m1.home).toBe(2)
-    expect(h.commands).toHaveLength(1)
+    expect(h.moves()).toHaveLength(1)
   } finally { await h.close() }
 })
 
@@ -237,7 +240,7 @@ test('solving a replayed level opens Solved instead of a stuck skeleton', async 
     await openReplay(h)
     await act(async () => { await h.services.controller.submit() })
     expect(await screen.findByTestId('solved-screen')).toBeOnTheScreen()
-    expect(h.commands.map(command => command.type)).toEqual(['attempt', 'submit'])
+    expect(h.moves().map(command => command.type)).toEqual(['attempt', 'submit'])
   } finally { await h.close() }
 })
 
@@ -247,7 +250,7 @@ test('revealing a replayed level shows the revealed panel, not a skeleton', asyn
     await openReplay(h)
     await act(async () => { await h.services.controller.reveal() })
     expect(await screen.findByTestId('revealed-panel')).toBeOnTheScreen()
-    expect(h.commands.map(command => command.type)).toEqual(['attempt', 'reveal'])
+    expect(h.moves().map(command => command.type)).toEqual(['attempt', 'reveal'])
   } finally { await h.close() }
 })
 
@@ -259,10 +262,10 @@ test('a replay refused before it starts (session change) is tried again once the
     await userEvent.press(await screen.findByRole('button', { name: 'Level 1, solved' }))
     await waitFor(() => expect(h.services.controller.getSnapshot().data?.data.puzzle.id).toBe(h.catalog[0].id))
     await waitFor(() => expect(h.services.controller.getSnapshot().loading).toBe(false))
-    expect(h.commands).toEqual([])
+    expect(h.commands).toEqual([]) // No resume either while edits are locked.
     h.services.controller.lockEdits(false)
     await act(async () => { h.services.controller.clearFailure() })
-    await waitFor(() => expect(h.commands.map(command => command.type)).toEqual(['attempt']))
+    await waitFor(() => expect(h.moves().map(command => command.type)).toEqual(['attempt']))
     expect(await screen.findByTestId('game-screen')).toBeOnTheScreen()
   } finally { await h.close() }
 })
@@ -275,7 +278,9 @@ test('tapping an unsolved level resumes it without a new attempt', async () => {
     expect(await screen.findByTestId('game-screen')).toBeOnTheScreen()
     await waitFor(() => expect(h.services.controller.target).toBe(h.catalog[8].id))
     await waitFor(() => expect(h.services.controller.getSnapshot().loading).toBe(false))
-    expect(h.commands).toEqual([])
+    // No new attempt: opening the game only resumes its active play time.
+    await waitFor(() => expect(h.commands.map(command => command.type)).toEqual(['resume']))
+    expect(h.commands[0].payload).toEqual({ attemptId: h.services.controller.getSnapshot().draft!.attemptId })
   } finally { await h.close() }
 })
 

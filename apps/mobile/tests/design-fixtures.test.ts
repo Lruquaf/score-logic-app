@@ -35,6 +35,15 @@ test('design fixture is a consistent public football table and never invokes the
     await services.controller.replay()
     assert.equal(services.controller.getSnapshot().data!.data.progress!.currentAttempt!.status, 'ACTIVE')
     assert.equal(services.controller.getSnapshot().draft!.snapshot.hintsUsed, 0)
+    // Focusing the studio game resumes active play time without moving the board revision; leaving pauses it.
+    const revision = services.controller.getSnapshot().draft!.revision
+    const leave = services.lifecycle.focus('ckscorepuzzlecamp000000009')
+    for (let i = 0; i < 50 && !services.controller.getSnapshot().data!.data.progress!.currentAttempt!.activeSince; i++) await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(services.controller.getSnapshot().data!.data.progress!.currentAttempt!.timingMode, 'ACTIVE')
+    leave()
+    for (let i = 0; i < 50 && services.controller.getSnapshot().data!.data.progress!.currentAttempt!.activeSince; i++) await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(services.controller.getSnapshot().data!.data.progress!.currentAttempt!.activeSince, null)
+    assert.equal(services.controller.getSnapshot().draft!.revision, revision)
     assert.equal(requests, 0)
   } finally { services.controller.dispose(); globalThis.fetch = original }
 })

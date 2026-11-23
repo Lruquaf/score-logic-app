@@ -45,17 +45,40 @@ export function mergeDraft(puzzle: Puzzle, progress: Progress | null, owner: str
   return { owner, puzzleId: puzzle.id, attemptId, revision: progress?.revision ?? 0, snapshot, dirty: Boolean(keep) }
 }
 
-export function secondsElapsed(progress: Progress | null, snapshot: Snapshot, serverOffset: number, now = Date.now()) {
+/** The server stops a running ACTIVE segment this long after the last activity (lib/db/mappers/attempt.ts). */
+export const ACTIVE_IDLE_CAP_SEC = 300
+const MAX_ELAPSED_SEC = 2_147_483_647
+const pad = (value: number) => value.toString().padStart(2, '0')
+
+/**
+ * Display time for the current attempt. `now` is device time shifted by `serverOffset`.
+ * ACTIVE timing (contract 1.3) needs `timing.serverTime`, the meta.serverTime of the response that carried the
+ * attempt: its elapsedTimeSec is the server value at that moment. A running segment (activeSince) ticks on from
+ * there, at most ACTIVE_IDLE_CAP_SEC past it and never past `timing.until` (a local pause, blur or offline);
+ * a paused one is static. WALL attempts keep the wall clock from startedAt.
+ */
+export function secondsElapsed(progress: Progress | null, snapshot: Snapshot, serverOffset: number, now = Date.now(), timing?: { serverTime: string; until?: number }) {
   const attempt = progress?.currentAttempt
   if (attempt && attempt.status !== 'ACTIVE') return attempt.elapsedTimeSec
   if (terminal(progress)) return progress?.timeTakenSec ?? snapshot.elapsedTimeSec ?? 0
+  if (attempt?.timingMode === 'ACTIVE') {
+    const anchor = timing ? Date.parse(timing.serverTime) : NaN
+    if (!attempt.activeSince || !Number.isFinite(anchor)) return attempt.elapsedTimeSec
+    const since = Date.parse(attempt.activeSince)
+    const at = Math.max(anchor, Math.min(now + serverOffset, timing?.until ?? Infinity, anchor + ACTIVE_IDLE_CAP_SEC * 1000))
+    // Same whole-second rounding as the server: banked + floor(segment), so the display never double counts.
+    const extra = Math.max(0, Math.floor((at - since) / 1000) - Math.floor((anchor - since) / 1000))
+    return Math.min(MAX_ELAPSED_SEC, attempt.elapsedTimeSec + extra)
+  }
   const startedAt = attempt?.startedAt ?? snapshot.startedAt
   if (!startedAt) return snapshot.elapsedTimeSec ?? 0
-  return Math.min(2_147_483_647, Math.max(0, Math.floor((now + serverOffset - Date.parse(startedAt)) / 1000)))
+  return Math.min(MAX_ELAPSED_SEC, Math.max(0, Math.floor((now + serverOffset - Date.parse(startedAt)) / 1000)))
 }
 
+/** mm:ss below an hour, h:mm:ss from an hour (49788 s -> 13:49:48). */
 export function formatDuration(seconds: number) {
-  return `${Math.floor(seconds / 60).toString().padStart(2, '0')}:${Math.floor(seconds % 60).toString().padStart(2, '0')}`
+  const total = Math.max(0, Math.floor(seconds)), hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60)
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${pad(minutes)}:${pad(total % 60)}`
 }
 
 export function puzzleLabel(puzzle: Puzzle) {

@@ -329,11 +329,11 @@ test('canonical hint cells override a newer local draft, while editable notes su
 test('timer has no 120-minute cap and terminal attempts use the official saved duration', () => {
   const current = puzzle(), state = progress(current), snapshot = emptySnapshot(current)
   assert.ok(secondsElapsed(state, snapshot, 0) > 9000)
-  assert.equal(formatDuration(9001), '150:01')
+  assert.equal(formatDuration(9001), '2:30:01')
   state.currentAttempt!.status = 'SOLVED'; state.currentAttempt!.elapsedTimeSec = 9001
   assert.equal(secondsElapsed(state, snapshot, 0, Date.now() + 3600_000), 9001)
   const message = shareInvitation(current, state, snapshot, origin)
-  assert.match(message, /150:01/)
+  assert.match(message, /2:30:01/)
   assert.match(message, /Hints: 0/)
   assert.match(message, /Can you beat my time/)
   assert.equal(message.includes('homeScore'), false)
