@@ -21,7 +21,7 @@ async function harness(options: { solved?: boolean } = {}) {
   await saved.set('session', identity())
   let canonical = progress(current), now = Date.now(), lastEventAt = now
   if (options.solved) { canonical.currentAttempt!.status = 'SOLVED'; canonical.status = 'COMPLETED' }
-  const server = { offline: false, failNext: null as string | null, gate: null as Promise<void> | null, entered: null as (() => void) | null }
+  const server = { offline: false, failNext: null as string | null, gate: null as Promise<void> | null, entered: null as (() => void) | null, read: null as { gate: Promise<void>; entered: () => void } | null }
   const commands: Command[] = [], headers: (string | null)[] = [], receipts = new Map<string, Envelope<CommandData>>()
   const attempt = () => canonical.currentAttempt!
   const running = () => attempt().timingMode === 'ACTIVE' && attempt().activeSince ? Math.max(0, Math.floor((Math.min(now, lastEventAt + IDLE_CAP_MS) - Date.parse(attempt().activeSince!)) / 1000)) : 0
@@ -59,7 +59,9 @@ async function harness(options: { solved?: boolean } = {}) {
       receipts.set(body.commandId, receipt)
       return json(receipt)
     }
-    return json(envelope({ puzzle: current, progress: summary() }))
+    const board = summary()
+    if (server.read) { const { gate, entered } = server.read; server.read = null; entered(); await gate }
+    return json(envelope({ puzzle: current, progress: board }))
   })
   const controller = new PuzzleController(client, database, rng)
   const lifecycle = new LifecycleCoordinator(controller)
@@ -71,11 +73,18 @@ async function harness(options: { solved?: boolean } = {}) {
     server.gate = new Promise<void>(resolve => { release = resolve })
     return { arrived, release: () => release() }
   }
+  /** The next GET of the board reads the server now but answers only after `release()`. */
+  const holdRead = () => {
+    let release!: () => void, entered!: () => void
+    const arrived = new Promise<void>(resolve => { entered = resolve })
+    server.read = { gate: new Promise<void>(resolve => { release = resolve }), entered }
+    return { arrived, release: () => release() }
+  }
   /** Waits until loads, pauses and commands (including a queued refresh) have settled. */
   const idle = async () => { for (let i = 0; i < 200; i++) { await settle(); const state = controller.getSnapshot(); if (!state.loading && !controller.hasOperation()) { await settle(); if (!controller.getSnapshot().loading && !controller.hasOperation()) return } } throw new Error('never idle') }
   /** Focuses the game screen through the coordinator, as the Game route does, and waits for its load. */
   const open = async () => { const cleanup = lifecycle.focus('daily'); await idle(); return async () => { cleanup(); await idle() } }
-  return { controller, lifecycle, database, server, commands, headers, types, hold, attempt, idle, open, canonical: () => canonical }
+  return { controller, lifecycle, database, server, commands, headers, types, hold, holdRead, attempt, idle, open, canonical: () => canonical }
 }
 /** Lets queued promises and local writes finish. */
 const settle = async (rounds = 5) => { for (let i = 0; i < rounds; i++) await new Promise(resolve => setImmediate(resolve)) }
@@ -337,4 +346,45 @@ test('durations of an hour or more show hours', () => {
   assert.equal(duration(3599), '59:59')
   assert.equal(duration(96), '01:36')
   assert.equal(duration(null), '—')
+})
+
+test('a heartbeat that lands inside a background refresh makes it run again, so another device\'s board still arrives', async () => {
+  mock.timers.enable({ apis: ['setInterval'] })
+  const h = await harness()
+  try {
+    const cleanup = await h.open()
+    const read = h.holdRead()
+    const refresh = h.lifecycle.refresh()
+    await read.arrived
+    mock.timers.tick(60_000); await settle(10) // the heartbeat goes out and settles while the refresh is fetching
+    assert.deepEqual(h.types(), ['resume', 'resume'])
+    // Another device moves the board after the held read was taken.
+    const remote = h.canonical(); remote.revision += 1; remote.currentState!.inputs.m1 = { home: 4, away: 0 }
+    read.release(); await refresh; await h.idle()
+    const state = h.controller.getSnapshot()
+    assert.equal(state.draft!.revision, remote.revision)
+    assert.deepEqual(state.draft!.snapshot.inputs.m1, { home: 4, away: 0 })
+    assert.equal(state.loading, false)
+    await cleanup()
+  } finally { h.controller.dispose(); mock.timers.reset() }
+})
+
+test('coming back online while typing clears the offline board and the autosave resumes', async () => {
+  const h = await harness()
+  try {
+    const cleanup = await h.open()
+    await h.lifecycle.connectivity(false)
+    assert.equal(h.controller.setScore('m1', 'home', '3'), true); await settle()
+    const read = h.holdRead()
+    const back = h.lifecycle.connectivity(true)
+    await read.arrived
+    h.controller.setScore('m1', 'away', '1') // may be refused while the board reloads; must not strand it offline
+    read.release(); await back; await h.idle()
+    assert.equal(h.controller.getSnapshot().offline, false)
+    await h.controller.sync(); await h.idle()
+    assert.ok(h.types().includes('progress'))
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.inputs.m1.home, 3)
+    assert.equal(h.controller.getSnapshot().draft!.dirty, false)
+    await cleanup()
+  } finally { h.controller.dispose() }
 })

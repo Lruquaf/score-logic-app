@@ -60,6 +60,8 @@ export class PuzzleController {
   private operation = false
   /** Counts begin() calls, so a background refresh can tell that a command ran while it was fetching. */
   private operations = 0
+  /** A background refresh was overtaken by a running command: re-run it once that command settles (load generation). */
+  private refreshAfterSettle: number | null = null
   /** Resolves when the current perform()/retryPending() settles; official commands wait on it behind a progress save. */
   private settled: Promise<void> | null = null
   private settle: (() => void) | null = null
@@ -104,7 +106,8 @@ export class PuzzleController {
     try { await writing; if (this.state.draft === draft) this.publish({ localSaved: true }) }
     catch { if (this.state.draft === draft && this.state.identity?.id === draft.owner) this.publish({ error: 'This edit could not be saved on this device. Free storage and retry before closing the app.', localSaved: false }); throw new Error('Local save failed') }
   }
-  async load(target = this.target) {
+  /** `rerun` (internal): this is the single re-run of an overtaken background refresh, never re-run again. */
+  async load(target = this.target, rerun = false) {
     if (this.pausing) await this.pausing
     if (this.operation) { if (target !== this.target) { this.queuedTarget = target; this.publish({ loading: true }) }; return } // Preserve a warm-link/navigation intent until the current command settles.
     clearTimeout(this.saveTimer)
@@ -112,31 +115,42 @@ export class PuzzleController {
     const changedTarget = this.target !== target
     this.target = target
     if (changedTarget) { this.analysisTicket++; this.stopAutoAnalysis(); this.publish({ data: null, draft: null, notice: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }) }
-    // Refreshing the board already on screen (poll, focus, foreground, reconnect) is silent: no loading state, so
-    // tools, keypad and cells stay usable. If the player edits or a command or timing call runs meanwhile, this
-    // fetch is older than the board and is dropped; the next refresh reads again. Only a first load or a new
-    // target shows loading.
-    const { data: shownData, draft: shownDraft } = this.state
-    const silent = !changedTarget && Boolean(shownData && shownDraft && shownDraft.puzzleId === shownData.data.puzzle.id)
+    // Refreshing the online board already on screen (poll, focus, foreground) is silent: no loading state, so
+    // tools, keypad and cells stay usable. Edits made meanwhile are merged (the latest on-screen draft is the local
+    // side). If a command or timing call runs meanwhile, this fetch is older than its receipt and is dropped, then
+    // re-run once after that call settles. A first load, a new target, a new owner or leaving offline shows loading.
+    const shownData = this.state.data
+    let silent = !changedTarget && !this.state.offline && Boolean(shownData && this.state.draft?.puzzleId === shownData.data.puzzle.id)
     const operations = this.operations
-    const overtaken = () => silent && (this.operation || this.operations !== operations || this.state.data !== shownData || this.state.draft !== shownDraft)
-    const dropOvertaken = () => { if (this.state.draft?.dirty && !this.state.pending && !this.state.conflict) this.scheduleSync() }
+    const overtaken = () => silent && (this.operation || this.operations !== operations || this.state.data !== shownData)
+    const dropOvertaken = () => {
+      if (this.state.draft?.dirty && !this.state.pending && !this.state.conflict) this.scheduleSync()
+      if (rerun) return
+      if (this.operation) this.refreshAfterSettle = this.generation
+      else this.rerunRefresh(this.generation)
+    }
     if (!silent) this.publish({ loading: true, error: null, failure: null, conflict: null })
     try {
       await this.writes
       const identity = await this.client.ensureSession()
       if (generation !== this.generation) return
       // A new owner must never see the previous owner's cached board.
-      if (this.state.identity?.id !== identity.user.id) { this.analysisTicket++; this.stopAutoAnalysis(); this.publish({ data: null, draft: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }) }
+      if (this.state.identity?.id !== identity.user.id) {
+        this.analysisTicket++; this.stopAutoAnalysis()
+        if (silent) { silent = false; this.publish({ loading: true, error: null, failure: null, conflict: null }) }
+        this.publish({ data: null, draft: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null })
+      }
       this.publish({ identity: identity.user })
       let response: Envelope<PuzzleData>
       let offline = false
+      let fallback: ApiError | null = null // A silent refresh shows its failure only if its result is kept.
       try {
         if (!this.online) throw new ApiError(0, 'OFFLINE', 'You are offline. Your saved draft is available on this device.')
         response = await this.client.call(`/puzzles/${encodeURIComponent(target)}`, {}, puzzleDataSchema) as Envelope<PuzzleData>
       } catch (error) {
         if (!(error instanceof ApiError) || error.status !== 0 && error.status < 500) throw error
-        this.publish({ failure: error, error: error.message })
+        if (silent) fallback = error
+        else this.publish({ failure: error, error: error.message })
         const cached = await this.store.getPuzzle(identity.user.id, target)
         if (!cached && error.code === 'INVALID_RESPONSE') throw error
         if (!cached) throw new ApiError(error.status, 'CACHE_MISS', 'No saved copy of this puzzle exists for this player. Reconnect when the service is available to load it.')
@@ -144,7 +158,7 @@ export class PuzzleController {
         offline = true
       }
       if (generation !== this.generation) return
-      const local = await this.store.getDraft(identity.user.id, response.data.puzzle.id)
+      let local = await this.store.getDraft(identity.user.id, response.data.puzzle.id)
       if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
       let pending = (await this.store.commands(identity.user.id)).find(command => command.puzzleId === response.data.puzzle.id)
       if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
@@ -158,6 +172,9 @@ export class PuzzleController {
         if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
         if (overtaken()) { dropOvertaken(); return }
       }
+      // A silent refresh merges onto what is on screen now: a score typed during the fetch is the newest local side.
+      const latest = this.state.draft
+      if (silent && latest?.owner === identity.user.id && latest.puzzleId === response.data.puzzle.id) local = latest
       const remoteAttemptId = response.data.progress?.currentAttempt?.id ?? null
       const conflict = !pending && !offline && local?.dirty &&
         (local.attemptId !== remoteAttemptId || local.revision !== (response.data.progress?.revision ?? 0) || terminal(response.data.progress)) ? response : null
@@ -174,14 +191,14 @@ export class PuzzleController {
       this.frozen = offline ? { data: response, at: Date.parse(response.meta.serverTime) } : null
       if (this.state.draft?.attemptId !== draft.attemptId || this.state.data?.data.puzzle.id !== response.data.puzzle.id) { this.analysisTicket++; this.publish({ checked: null, analysis: null, analyzing: false, analysisError: null }) }
       const notice = this.state.data?.data.puzzle.id === response.data.puzzle.id ? this.state.notice : null
-      this.publish({ data: response, draft, offline, pending: Boolean(pending), pendingType: pending?.body.type ?? null, busy: null, conflict, loading: false, notice, ...(silent && !offline ? { error: null, failure: null } : {}) })
+      this.publish({ data: response, draft, offline, pending: Boolean(pending), pendingType: pending?.body.type ?? null, busy: null, conflict, loading: false, notice, ...(!silent ? {} : fallback ? (this.state.error === fallback.message ? {} : { failure: fallback, error: fallback.message }) : { error: null, failure: null }) })
       if (!conflict) await this.persist(draft)
       if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
       if (!offline) {
         await this.cache(response, identity.user.id, target)
         if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
         if (pending) { await this.retryPending(); await this.ensureResumed() }
-        else if (!draft.attemptId && !terminal(response.data.progress)) { await this.perform('attempt', () => ({ kind: 'STANDARD', forceNew: false })); await this.ensureResumed() }
+        else if (!draft.attemptId && !terminal(response.data.progress)) { if (this.operation || this.state.pending) return; await this.perform('attempt', () => ({ kind: 'STANDARD', forceNew: false })); await this.ensureResumed() }
         else {
           // Resume first: a move reaching a paused attempt would add idle time (docs/mobile/api-v1.md ordering).
           await this.ensureResumed()
@@ -393,6 +410,11 @@ export class PuzzleController {
     const settle = this.settle
     this.settled = this.settle = null
     settle?.()
+    if (this.refreshAfterSettle !== null) { const generation = this.refreshAfterSettle; this.refreshAfterSettle = null; this.rerunRefresh(generation) }
+  }
+  /** Re-runs an overtaken background refresh once, unless another load has started since. */
+  private rerunRefresh(generation: number) {
+    void Promise.resolve().then(() => { if (!this.disposed && generation === this.generation && !this.operation) return this.load(this.target, true) })
   }
   private async perform(type: CommandType, payload: (id: string) => Record<string, unknown>) {
     // An official command waits for a background progress save instead of failing, then re-checks every guard.

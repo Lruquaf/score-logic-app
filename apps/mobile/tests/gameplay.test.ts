@@ -227,3 +227,19 @@ test('Check tapped during a background refresh is sent and the older refresh rep
     assert.equal(state.pending, false)
   } finally { h.controller.dispose() }
 })
+
+test('typing during a background refresh does not cancel it: a board moved on another device raises the conflict at once', async () => {
+  const h = await harness()
+  try {
+    h.remote(value => { value.revision += 3 })
+    const release = h.holdRead()
+    const refresh = h.controller.load()
+    await tick()
+    assert.equal(h.controller.setScore('m1', 'home', '3'), true)
+    release(); await refresh; await tick()
+    const state = h.controller.getSnapshot()
+    assert.ok(state.conflict)
+    assert.equal(state.draft!.snapshot.inputs.m1.home, 3)
+    assert.equal(state.draft!.dirty, true)
+  } finally { h.controller.dispose() }
+})
