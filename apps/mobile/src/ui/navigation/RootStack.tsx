@@ -58,7 +58,10 @@ function Board({ services, target, replay, routeKey, onSolved, onBack, onNext, o
     const live = controller.getSnapshot()
     if (!wantsReplay || replayed.has(key) || live.loading || live.pending || controller.hasOperation()) return
     replayed.add(key)
-    void controller.replay().catch(() => undefined)
+    const run = controller.replay()
+    // A guard refused it before it started (nothing pending): allow a later state change to try again.
+    if (controller.getSnapshot().pendingType !== 'attempt') replayed.delete(key)
+    void run.catch(() => undefined)
   }, [controller, wantsReplay, key, state])
   // The skeleton covers only the wait for this navigation's replay: before it is requested and while its attempt is
   // unconfirmed. After that a finished replay (solved or revealed) shows the board, which hands over to Solved or

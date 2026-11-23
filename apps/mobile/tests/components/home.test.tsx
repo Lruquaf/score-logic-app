@@ -251,6 +251,22 @@ test('revealing a replayed level shows the revealed panel, not a skeleton', asyn
   } finally { await h.close() }
 })
 
+test('a replay refused before it starts (session change) is tried again once the board allows it', async () => {
+  const h = await open({ solved: 8 })
+  try {
+    await userEvent.press(await screen.findByRole('button', { name: /^Beginner pack/ }))
+    h.services.controller.lockEdits(true)
+    await userEvent.press(await screen.findByRole('button', { name: 'Level 1, solved' }))
+    await waitFor(() => expect(h.services.controller.getSnapshot().data?.data.puzzle.id).toBe(h.catalog[0].id))
+    await waitFor(() => expect(h.services.controller.getSnapshot().loading).toBe(false))
+    expect(h.commands).toEqual([])
+    h.services.controller.lockEdits(false)
+    await act(async () => { h.services.controller.clearFailure() })
+    await waitFor(() => expect(h.commands.map(command => command.type)).toEqual(['attempt']))
+    expect(await screen.findByTestId('game-screen')).toBeOnTheScreen()
+  } finally { await h.close() }
+})
+
 test('tapping an unsolved level resumes it without a new attempt', async () => {
   const h = await open({ solved: 8, unlocked: 9 })
   try {
