@@ -207,7 +207,8 @@ export class PuzzleController {
     if (!this.disposed && this.active && this.online && !this.state.offline && !this.state.conflict) this.saveTimer = setTimeout(() => { void this.sync().catch(() => undefined) }, 1200)
   }
   async sync() {
-    if (this.operation || this.state.pending || this.state.offline || !this.state.draft?.dirty || !this.state.draft.attemptId || this.state.conflict) return
+    // An edit not yet on the device re-arms the save itself once its local write succeeds (persist().then(scheduleSync)).
+    if (this.operation || this.state.pending || this.state.offline || !this.state.localSaved || !this.state.draft?.dirty || !this.state.draft.attemptId || this.state.conflict) return
     return this.perform('progress', () => {
       const draft = this.state.draft!
       return { attemptId: draft.attemptId, progress: { ...draft.snapshot, elapsedTimeSec: this.elapsed() } }
@@ -351,6 +352,7 @@ export class PuzzleController {
     this.begin()
     if (type !== 'progress') { this.analysisTicket++; this.publish({ analyzing: false, analysisError: null, ...(type === 'attempt' || type === 'reveal' ? { analysis: null } : {}) }) }
     clearTimeout(this.saveTimer)
+    const earlier = { error: this.state.error, failure: this.state.failure }
     this.publish({ busy: type, pending: true, pendingType: type, error: null })
     let pending: PendingCommand | null = null
     try {
@@ -358,8 +360,8 @@ export class PuzzleController {
       if (type === 'progress') {
         // Typing during the save queues more local writes; wait for them rather than failing the background save.
         for (let tries = 0; !this.state.localSaved && tries < 3; tries++) await this.writes
-        // Still not on the device: skip this save quietly; finally reschedules it (a failed device save reports itself).
-        if (!this.state.localSaved) { this.publish({ pending: false, pendingType: null }); return }
+        // Still not on the device: skip this save and keep any storage warning. The next successful local write re-arms it.
+        if (!this.state.localSaved) { this.publish({ pending: false, pendingType: null, ...earlier }); return }
       }
       if (!this.state.localSaved) throw new Error('Save this draft on the device before sending an operation.')
       const commandId = this.random.uuid()
@@ -371,7 +373,7 @@ export class PuzzleController {
       throw error
     } finally {
       this.publish({ busy: null })
-      if (!this.state.pending && this.state.draft?.dirty) this.scheduleSync()
+      if (!this.state.pending && this.state.draft?.dirty && this.state.localSaved) this.scheduleSync()
       if (this.queuedTarget) { const target = this.queuedTarget; this.queuedTarget = null; this.finish(); void this.load(target) }
       else { this.finish(); this.requestAnalysis() }
     }

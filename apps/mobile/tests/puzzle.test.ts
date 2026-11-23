@@ -269,6 +269,7 @@ test('CAS conflict preserves local input until the user explicitly chooses a dra
   try {
     await h.start()
     h.controller.setScore('m2', 'away', '19')
+    await new Promise(resolve => setImmediate(resolve)) // the edit's local write finishes, as before the 1.2 s autosave
     h.conflict()
     await assert.rejects(h.controller.sync(), /changed/)
     assert.ok(h.controller.getSnapshot().conflict)
