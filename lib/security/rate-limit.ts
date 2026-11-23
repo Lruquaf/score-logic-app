@@ -35,7 +35,8 @@ export const RATE_LIMIT_RULES = {
   analyze: { name: 'analyze-board', limit: 600, window: '1 h', windowMs: 3_600_000 },
   // Authenticated /api/v1 GET reads, counted per user.
   read: { name: 'v1-read', limit: 120, window: '1 m', windowMs: 60_000 },
-  telemetry: { name: 'telemetry', limit: 60, window: '1 m', windowMs: 60_000 }
+  telemetry: { name: 'telemetry', limit: 60, window: '1 m', windowMs: 60_000 },
+  shareImage: { name: 'share-image', limit: 60, window: '1 m', windowMs: 60_000 }
 } as const satisfies Record<string, RateLimitRule>
 
 export class RateLimitBackendUnavailableError extends Error {
@@ -225,6 +226,12 @@ export function getAuthClientIdentifier(request: NextRequest) {
   const ip = resolveTrustedClientIp(request.headers.get('x-forwarded-for'), trustedProxyHops())
   // Unverified cookies or bearer strings cannot create fresh authentication buckets.
   return ip ? `auth-ip:${hashIdentifier(ip)}` : 'auth-unresolved-client'
+}
+
+/** IP-only key for anonymous crawlers, which carry no session cookie. */
+export function getIpClientIdentifier(request: NextRequest) {
+  const ip = resolveTrustedClientIp(request.headers.get('x-forwarded-for'), trustedProxyHops())
+  return ip ? `ip:${hashIdentifier(ip)}` : 'unresolved-client'
 }
 
 function retryAfterSeconds(result: Pick<RateLimitResult, 'reset'>) {

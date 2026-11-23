@@ -37,10 +37,8 @@ export const SHARE_CTA = 'Can you rebuild the scores?'
 export const SHARE_TAGLINE = 'Rebuild the scores from the final table'
 export const SHARE_DESCRIPTION =
   'Four teams, one final table, hidden scorelines. Work out every result with pure logic.'
-/** Bump to make chat apps refetch previews after a visual change. */
-export const SHARE_IMAGE_VERSION = '1'
-
-const MAX_SECONDS = 2_147_483_647
+/** 99:59:59; longer claims are dropped rather than shown. */
+const MAX_SECONDS = 359_999
 const MAX_HINTS = 99
 const DIFFICULTY_LABELS: Record<Difficulty, string> = {
   EASY: 'Easy',
@@ -52,7 +50,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 type SearchParamValue = string | string[] | null | undefined
 
 function parseBoundedInteger(value: SearchParamValue, minimum: number, maximum: number) {
-  if (typeof value !== 'string' || !/^\d{1,10}$/.test(value)) return null
+  if (typeof value !== 'string' || !/^\d{1,6}$/.test(value)) return null
   const parsed = Number(value)
   return parsed >= minimum && parsed <= maximum ? parsed : null
 }

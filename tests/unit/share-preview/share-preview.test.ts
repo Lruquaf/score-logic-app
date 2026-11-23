@@ -7,6 +7,8 @@ import {
 import { loadDailySharePreview, loadPuzzleSharePreview, type SharePreviewDependencies } from '@/lib/share-preview/load'
 import {
   buildPuzzleShareMetadata,
+  canonicalShareImageSearch,
+  getSiteMetadataBase,
   puzzleShareImagePath,
   resolveMetadataBase
 } from '@/lib/share-preview/metadata'
@@ -41,11 +43,12 @@ describe('share preview labels', () => {
 describe('parseShareChallenge', () => {
   it('accepts bounded integers', () => {
     expect(parseShareChallenge({ t: '192', h: '0' })).toEqual({ seconds: 192, hints: 0 })
-    expect(parseShareChallenge({ t: '2147483647', h: '99' })).toEqual({ seconds: 2_147_483_647, hints: 99 })
+    expect(parseShareChallenge({ t: '359999', h: '99' })).toEqual({ seconds: 359_999, hints: 99 })
   })
 
   it.each([
-    [{ t: '2147483648', h: '0' }],
+    [{ t: '360000', h: '0' }],
+    [{ t: '2147483647', h: '0' }],
     [{ t: '192', h: '100' }],
     [{ t: '0', h: '0' }],
     [{ t: '-5', h: '0' }],
@@ -141,7 +144,7 @@ describe('share metadata', () => {
       challenge: { seconds: 192, hints: 0 },
       pagePath: `/puzzles/${preview.puzzleId}`
     })
-    const imagePath = `/og/puzzles/${preview.puzzleId}?v=1&t=192&h=0`
+    const imagePath = `/og/puzzles/${preview.puzzleId}?t=192&h=0`
 
     expect(metadata.title).toBe('Daily · 22 Nov 2026')
     expect(metadata.openGraph).toMatchObject({
@@ -154,7 +157,21 @@ describe('share metadata', () => {
   })
 
   it('omits challenge params when there is no valid claim', () => {
-    expect(puzzleShareImagePath('abc', null)).toBe('/og/puzzles/abc?v=1')
+    expect(puzzleShareImagePath('abc', null)).toBe('/og/puzzles/abc')
+  })
+
+  it.each([
+    ['', ''],
+    ['?t=192&h=0', '?t=192&h=0'],
+    ['?h=0&t=192', '?t=192&h=0'],
+    ['?t=0192&h=00', '?t=192&h=0'],
+    ['?t=192&h=0&x=1', '?t=192&h=0'],
+    ['?v=1', ''],
+    ['?t=192', ''],
+    ['?t=999999&h=0', ''],
+    ['?t=192&t=193&h=0', '']
+  ])('canonicalizes image query %s to %s', (search, expected) => {
+    expect(canonicalShareImageSearch(new URLSearchParams(search))).toBe(expected)
   })
 
   it('derives metadataBase from the configured public origin only', () => {
@@ -162,5 +179,8 @@ describe('share metadata', () => {
     expect(resolveMetadataBase(null)).toBeUndefined()
     expect(resolveMetadataBase('not a url')).toBeUndefined()
     expect(resolveMetadataBase('ftp://example.com')).toBeUndefined()
+    expect(getSiteMetadataBase({ AUTH_URL: ' ', NEXTAUTH_URL: 'https://next.example/x' })?.origin).toBe('https://next.example')
+    expect(getSiteMetadataBase({ AUTH_URL: 'https://auth.example' })?.origin).toBe('https://auth.example')
+    expect(getSiteMetadataBase({})).toBeUndefined()
   })
 })

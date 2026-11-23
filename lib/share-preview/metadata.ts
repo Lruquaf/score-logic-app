@@ -3,8 +3,8 @@ import type { Metadata } from 'next'
 import {
   SHARE_CTA,
   SHARE_DESCRIPTION,
-  SHARE_IMAGE_VERSION,
   formatShareChallenge,
+  parseShareChallenge,
   type PuzzleSharePreview,
   type ShareChallenge
 } from './model'
@@ -22,13 +22,28 @@ export function resolveMetadataBase(authUrl: string | null | undefined): URL | u
   }
 }
 
+function challengeSearch(challenge: ShareChallenge | null) {
+  return challenge ? `?t=${challenge.seconds}&h=${challenge.hints}` : ''
+}
+
+export function getSiteMetadataBase(source: Readonly<Record<string, string | undefined>> = process.env) {
+  return resolveMetadataBase(source.AUTH_URL?.trim() || source.NEXTAUTH_URL?.trim())
+}
+
 export function puzzleShareImagePath(puzzleId: string, challenge: ShareChallenge | null) {
-  const query = new URLSearchParams({ v: SHARE_IMAGE_VERSION })
-  if (challenge) {
-    query.set('t', String(challenge.seconds))
-    query.set('h', String(challenge.hints))
-  }
-  return `/og/puzzles/${encodeURIComponent(puzzleId)}?${query.toString()}`
+  return `/og/puzzles/${encodeURIComponent(puzzleId)}${challengeSearch(challenge)}`
+}
+
+/**
+ * The only image query that is rendered: `?t=&h=` in that order with
+ * normalized values, or nothing. Everything else is redirected here so junk
+ * params cannot mint new cache keys and fresh renders.
+ */
+export function canonicalShareImageSearch(searchParams: URLSearchParams) {
+  const t = searchParams.getAll('t')
+  const h = searchParams.getAll('h')
+  if (t.length > 1 || h.length > 1) return ''
+  return challengeSearch(parseShareChallenge({ t: t[0], h: h[0] }))
 }
 
 export function buildPuzzleShareMetadata(params: {

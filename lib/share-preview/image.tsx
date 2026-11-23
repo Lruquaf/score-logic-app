@@ -356,31 +356,60 @@ export function PuzzleCard({ preview, challenge }: { preview: PuzzleSharePreview
   )
 }
 
-/**
- * Renders fully before responding so a rendering failure can still answer
- * with the brand card instead of a broken stream.
- */
-export async function renderShareImage(
-  element: ReactElement,
-  options: { cacheControl: string; fallback?: ReactElement }
-): Promise<Response> {
-  const headers = {
-    'Content-Type': 'image/png',
-    'Cache-Control': options.cacheControl
-  }
-  const render = async (node: ReactElement) => {
-    // Missing font files degrade to next/og's bundled default font, not an error.
-    const fonts = await loadFonts().catch(() => undefined)
-    const response = new ImageResponse(node, { ...SHARE_IMAGE_SIZE, fonts })
-    return response.arrayBuffer()
-  }
+async function renderPng(node: ReactElement): Promise<ArrayBuffer> {
+  // Missing font files degrade to next/og's bundled default font, not an error.
+  const fonts = await loadFonts().catch(() => undefined)
+  return new ImageResponse(node, { ...SHARE_IMAGE_SIZE, fonts }).arrayBuffer()
+}
 
+function pngResponse(body: ArrayBuffer, cacheControl: string) {
+  return new Response(body, { headers: { 'Content-Type': 'image/png', 'Cache-Control': cacheControl } })
+}
+
+let brandPng: Promise<ArrayBuffer> | null = null
+
+/** The brand card never changes, so it is rendered at most once per process. */
+export async function brandCardResponse(cacheControl: string) {
+  brandPng ??= renderPng(<BrandCard />)
+  brandPng.catch(() => {
+    brandPng = null
+  })
+  return pngResponse(await brandPng, cacheControl)
+}
+
+const MAX_MEMOIZED_PUZZLES = 100
+const puzzlePngs = new Map<string, Promise<ArrayBuffer>>()
+
+function memoizedPuzzlePng(preview: PuzzleSharePreview) {
+  const existing = puzzlePngs.get(preview.puzzleId)
+  if (existing) return existing
+  const png = renderPng(<PuzzleCard preview={preview} challenge={null} />)
+  puzzlePngs.set(preview.puzzleId, png)
+  png.catch(() => puzzlePngs.delete(preview.puzzleId))
+  if (puzzlePngs.size > MAX_MEMOIZED_PUZZLES) {
+    const oldest = puzzlePngs.keys().next().value
+    if (oldest !== undefined) puzzlePngs.delete(oldest)
+  }
+  return png
+}
+
+/**
+ * Renders fully before responding so a rendering failure still answers with
+ * the brand card instead of a broken stream. Cards without a shared claim are
+ * memoized per puzzle id, whose public content does not change. Callers load
+ * the preview first, so a retired puzzle never reaches this memo.
+ */
+export async function renderPuzzleCard(
+  preview: PuzzleSharePreview,
+  challenge: ShareChallenge | null,
+  cacheControl: string
+): Promise<Response> {
   try {
-    return new Response(await render(element), { headers })
-  } catch (error) {
-    if (!options.fallback) throw error
-    return new Response(await render(options.fallback), {
-      headers: { ...headers, 'Cache-Control': 'public, max-age=300' }
-    })
+    const png = challenge
+      ? await renderPng(<PuzzleCard preview={preview} challenge={challenge} />)
+      : await memoizedPuzzlePng(preview)
+    return pngResponse(png, cacheControl)
+  } catch {
+    return brandCardResponse('public, max-age=300')
   }
 }
