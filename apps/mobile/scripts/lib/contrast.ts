@@ -23,5 +23,8 @@ export const contrastPairs: ReadonlyArray<readonly [string, string, string, numb
   ['ink on mint', color.ink, color.mint, 4.5],
   ['forest on mint (Analyze status)', color.forest, color.mint, 4.5],
   ['field on mint (Analyze done)', color.field, color.mint, 4.5],
+  ['boardInk on boardBottom (How to play demo table)', color.boardInk, color.boardBottom, 4.5],
+  ['markInk on markSoft (How to play result marks)', color.markInk, color.markSoft, 4.5],
+  ['ink on lime (How to play highlighted goals)', color.ink, color.lime, 4.5],
 ]
 export function checkContrast() { return contrastPairs.map(([name, foreground, background, minimum]) => ({ name, ratio: contrastRatio(foreground, background), minimum })) }

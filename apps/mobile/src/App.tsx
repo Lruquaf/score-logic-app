@@ -30,7 +30,7 @@ function openServices(): Promise<Services> {
     const runtime = new MobileRuntime(client, store, controller)
     const lifecycle = new LifecycleCoordinator(controller)
     await runtime.start()
-    return { controller, client, runtime, lifecycle, config }
+    return { controller, client, runtime, lifecycle, config: { ...config, firstRunTutorial: true } }
   })().catch(error => { bootPromise = null; throw error })
   return bootPromise
 }

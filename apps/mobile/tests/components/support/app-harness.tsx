@@ -7,6 +7,7 @@ import { SessionClient } from '../../../src/core/session'
 import { PuzzleController } from '../../../src/core/controller'
 import { LifecycleCoordinator, MobileRuntime } from '../../../src/core/runtime'
 import { examplePuzzle } from '../../../src/design/fixtures'
+import { markTutorialSeen } from '../../../src/core/tutorial'
 import type { Puzzle } from '../../../src/core/types'
 import type { Services } from '../../../src/ui/services'
 import { envelope, identity, json, origin, progress, random, store, vault } from '../../helpers'
@@ -15,7 +16,7 @@ export const statsFixture = { totalSolved: 28, successfulAttempts: 31, totalAtte
 
 /** Mutable switches a test can flip after the app is open: URL fragments that never answer, and a failing history read. */
 export type Switches = { hang: string[]; historyFails: boolean; fail?: Record<string, number> }
-type Options = { wrongLogin?: boolean; signedIn?: boolean; stats?: typeof statsFixture | null; supportUrl?: string; switches?: Switches }
+type Options = { wrongLogin?: boolean; signedIn?: boolean; stats?: typeof statsFixture | null; supportUrl?: string; switches?: Switches; firstRunTutorial?: boolean; tutorialSeen?: boolean; catalog?: 'missing' }
 
 /** The real app root over a scripted API: Home, stats, history, auth and account deletion. */
 export async function openApp(options: Options = {}) {
@@ -39,15 +40,16 @@ export async function openApp(options: Options = {}) {
       return json(envelope(user))
     }
     if (url.endsWith('/account/delete')) { deleteBodies.push(JSON.parse(String(request?.body))); return json(envelope({ deleted: true })) }
-    if (url.endsWith('/puzzles/campaign')) return json(envelope({ puzzles: catalog, progress: [] }))
+    if (url.endsWith('/puzzles/campaign')) return options.catalog === 'missing' ? json({ error: { code: 'MAINTENANCE', message: 'Levels are unavailable.' } }, 503) : json(envelope({ puzzles: catalog, progress: [] }))
     if (url.includes('/user/progress') && options.switches?.historyFails) return json({ error: { code: 'MAINTENANCE', message: 'History is unavailable.' } }, 503)
     if (url.includes('/user/progress')) return json(envelope({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, progress: { totalStarted: 6, totalCompleted: 2, byStatus: { IN_PROGRESS: 4, COMPLETED: 2, ABANDONED: 0 }, entries: catalog.slice(0, 6).map((item, index) => ({ puzzleId: item.id, status: index < 2 ? 'COMPLETED' : 'IN_PROGRESS', attempts: index + 1, hintsUsed: index, answerRevealed: false, answerRevealedAt: null, timeTakenSec: index < 2 ? 125 : null, completedAt: null, updatedAt: new Date().toISOString(), puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: 'EASY', dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel } })), pageInfo: { limit: 6, hasMore: false, nextCursor: null } } }))
     if (url.endsWith('/user/stats')) return json(envelope({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, stats: options.stats === undefined ? statsFixture : options.stats }))
     return json(envelope({ puzzle: daily, progress: progress(daily) }))
   })
+  if (options.tutorialSeen) await markTutorialSeen(database, user.user.id)
   const controller = new PuzzleController(client, database, rng), runtime = new MobileRuntime(client, database, controller)
   await runtime.start()
-  const services: Services = { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev', supportUrl: options.supportUrl } }
+  const services: Services = { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev', supportUrl: options.supportUrl, firstRunTutorial: options.firstRunTutorial } }
   const view = await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}><AppRoot services={services} /></SafeAreaProvider>)
-  return { services, authBodies, deleteBodies, reads, close: async () => { await view.unmount(); controller.dispose(); stuck.forEach(release => release()) } }
+  return { services, database, authBodies, deleteBodies, reads, close: async () => { await view.unmount(); controller.dispose(); stuck.forEach(release => release()) } }
 }

@@ -9,6 +9,7 @@ const shapes = {
   back: ['M15 5l-7 7 7 7'],
   chevron: ['M9 5l7 7-7 7'],
   play: ['M7 4.5v15l12-7.5z'],
+  pause: ['M8 5v14', 'M16 5v14'],
   resume: ['M5 5v14', 'M10 5l10 7-10 7z'],
   lock: ['M6 11h12v9H6z', 'M8.5 11V8a3.5 3.5 0 0 1 7 0v3'],
   check: ['M4.5 12.5l5 5 10-11'],

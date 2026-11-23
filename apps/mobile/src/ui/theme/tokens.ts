@@ -15,7 +15,9 @@ export const color = {
   boardTop: '#1C543D',
   boardBottom: '#123A2A',
   boardLabel: '#8FBF8A',
+  boardInk: '#E6F5DF',
   lime: '#D1EB9B',
+  limeEdge: '#9DBD63',
   field: '#307449',
   fieldDeep: '#1F5534',
   continueTop: '#4C9867',
@@ -27,6 +29,9 @@ export const color = {
   activeSoft: '#F4FBEF',
   hint: '#E2F0F2',
   hintInk: '#1F5F73',
+  // How to play demo: result marks (= W L) pencilled into a box before its score is known.
+  markSoft: '#FFF7D6',
+  markInk: '#8A6A00',
   danger: '#9B382F',
   dangerSoft: '#FBF1EF',
 } as const

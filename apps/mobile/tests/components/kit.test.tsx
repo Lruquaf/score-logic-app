@@ -213,7 +213,7 @@ test('Toast announces politely and disappears after 2.5 s', async () => {
 })
 
 test('every icon renders and the set covers the spec list', async () => {
-  expect(iconNames).toHaveLength(28)
+  expect(iconNames).toHaveLength(29)
   await render(<>{iconNames.map(name => <Icon key={name} name={name} />)}</>)
 })
 

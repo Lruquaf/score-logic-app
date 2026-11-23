@@ -327,7 +327,8 @@ stats, account, back, chevron, play, resume, lock, check, hint (ampul), notes (k
   - Ana buton altta. Altında "Continue as guest" ve Privacy bağlantısı.
   - Mevcut davranış ve etiketler korunur.
 - **Delete:** mevcut onay adımları ve metin aynen kalır, yalnızca yeni görünüme taşınır. Yıkıcı buton `danger` renginde.
-- **Help, Privacy, Support:** sade metin sayfaları. Başlık ve paragraf, mevcut içerik.
+- **How to play (`Help` rotası):** 5 kartlı resimli eğitim (mockup `09-how-to-play-v2.html`); 4. kart canlı çözüm demosu. İlk açılışta Home ilk göründüğünde bir kez kendiliğinden açılır (oyuncu başına `@howto-seen` bayrağı; derin bağlantı veya geri dönen rota varsa açılmaz).
+- **Privacy, Support:** sade metin sayfaları. Başlık ve paragraf, mevcut içerik.
 
 ### 8.9 Durum ekranları (`07`, telefon 3–5)
 - **Yükleniyor (iskelet).** Oyun, Home ve Stats ekranlarında spinner yerine ekranın kendi iskeleti gösterilir.
@@ -411,7 +412,7 @@ Analyze'ın otomatik yenilenmesi iki küçük sunucu değişikliği gerektirir. 
 
 ## 12. Design studio
 - **Kenar çubuğu:** ekran listesi, durum listesi, cihaz boyutu (360, 390, 430, 768) ve "Reduce motion" anahtarı. Studio web'de çalıştığı için "Large text" simülasyonu yapılmaz; büyük yazı cihazda kontrol edilir.
-  - Ekranlar: Home, Pack, Game, Game+Analyze, Game+Notes, Hint sheet, Check wrong, More, Reveal confirm, Solved, Solved (revealed), Stats, Stats empty, Account guest, Account signed-in, Login, Register, Delete, Help.
+  - Ekranlar: Home, Pack, Game, Game+Analyze, Game+Notes, Hint sheet, Check wrong, More, Reveal confirm, Solved, Solved (revealed), Stats, Stats empty, Account guest, Account signed-in, Login, Register, Delete, How to play (`card=4` doğrudan çözüm demosunu açar).
   - Durumlar: Loading, Offline, Section error, Update required, Conflict, Session gate.
 - Yeni arayüze karşı "eski / yeni" karşılaştırma modu kaldırılır.
 - Fixture'lar `src/design/fixtures.ts`'te büyütülür. Gerçek API ya da Railway'e bağlanılmaz.

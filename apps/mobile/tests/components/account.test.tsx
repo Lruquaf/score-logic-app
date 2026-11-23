@@ -145,13 +145,10 @@ test('guest deletion needs explicit confirmation and shows verified completion w
   } finally { await h.close() }
 })
 
-test('help, privacy and support pages keep their copy', async () => {
+test('privacy and support pages keep their copy', async () => {
   const h = await openApp({ supportUrl: 'https://support.example.invalid/help' })
   try {
     await openAccount()
-    await userEvent.press(screen.getByRole('button', { name: 'How to play' }))
-    expect(await screen.findByText('Read the table. Reconstruct the scores.')).toBeVisible()
-    await userEvent.press(screen.getByRole('button', { name: 'Back' }))
     await userEvent.press(screen.getByRole('button', { name: 'Privacy' }))
     expect(await screen.findByText('Privacy and data')).toBeVisible()
     await userEvent.press(screen.getByRole('button', { name: 'Back' }))
@@ -160,7 +157,6 @@ test('help, privacy and support pages keep their copy', async () => {
     expect(screen.getByRole('button', { name: 'Contact support' })).toBeVisible()
   } finally { await h.close() }
 })
-
 test('the delete screen treats an unknown identity as a guest, like Account: no password, guest title', async () => {
   const snapshot = { identity: null }, runtime = { subscribe: () => () => undefined, getSnapshot: () => snapshot }
   const services = { runtime } as unknown as Services

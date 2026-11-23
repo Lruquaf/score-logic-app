@@ -17,6 +17,8 @@ import { AccountScreen } from '../screens/account/AccountScreen.tsx'
 import { AuthScreen } from '../screens/account/AuthScreen.tsx'
 import { DeleteScreen } from '../screens/account/DeleteScreen.tsx'
 import { InfoScreen } from '../screens/account/InfoScreen.tsx'
+import { HowToRoute } from '../screens/howto/HowToRoute.tsx'
+import { tutorialSeen } from '../../core/tutorial.ts'
 import { HomeScreen } from '../screens/home/HomeScreen.tsx'
 import { PackScreen } from '../screens/pack/PackScreen.tsx'
 import { TopInsetConsumed } from '../topInset.tsx'
@@ -34,7 +36,7 @@ import { routeForIntent } from './intent.ts'
 export type CampaignPack = NonNullable<PuzzlePublic['campaignPack']>
 export type RootParams = {
   Home: undefined; Pack: { pack: CampaignPack }; Game: { target: string; replay?: true }; Solved: { puzzleId: string }; Stats: undefined
-  Account: undefined; Login: undefined; Register: undefined; Delete: undefined; Help: undefined; Privacy: undefined; Support: undefined
+  Account: undefined; Login: undefined; Register: undefined; Delete: undefined; Help: { card?: number } | undefined; Privacy: undefined; Support: undefined
 }
 const Stack = createNativeStackNavigator<RootParams>()
 
@@ -96,6 +98,9 @@ export function AppRoot({ services }: { services: Services }) {
   const [navigation] = useState(() => createNavigationContainerRef<RootParams>())
   const [incomingLinks] = useState(() => new IncomingLinks(services.config.webOrigin, services.config.scheme))
   const lastIntent = useRef<NavigationIntent>({ tab: 'Home' })
+  // First-run How to play: offered at most once per launch, only after the launch link (if any) is known.
+  const tutorialOffered = useRef(false)
+  const [navigationReady, setNavigationReady] = useState(0), [linksSettled, setLinksSettled] = useState(false)
   const network = useNetworkState()
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => services.runtime.getSnapshot().transition); return () => sub.remove() }, [services])
   useEffect(() => {
@@ -119,10 +124,24 @@ export function AppRoot({ services }: { services: Services }) {
     const initialTicket = incomingLinks.initialTicket()
     const listener = Linking.addEventListener('url', ({ url }) => { if (incomingLinks.receive(url)) dispatchLink() })
     let active = true
-    void Linking.getInitialURL().then(url => { if (active && incomingLinks.receiveInitial(url, initialTicket)) dispatchLink() }).catch(() => undefined)
+    void Linking.getInitialURL().then(url => { if (active && incomingLinks.receiveInitial(url, initialTicket)) dispatchLink() }).catch(() => undefined).finally(() => { if (active) setLinksSettled(true) })
     return () => { active = false; listener.remove() }
   }, [incomingLinks, dispatchLink])
   useEffect(() => { dispatchLink() }, [state.phase, state.transition, state.ownerEpoch, dispatchLink])
+  const owner = state.identity?.id
+  useEffect(() => {
+    if (!services.config.firstRunTutorial || tutorialOffered.current || !linksSettled || !owner || state.phase !== 'ready' || state.transition) return
+    let live = true
+    void tutorialSeen(services.runtime.store, owner).then(seen => {
+      const now = services.runtime.getSnapshot()
+      if (!live || tutorialOffered.current || !navigation.isReady() || now.phase !== 'ready' || now.transition || now.identity?.id !== owner) return
+      // Decide once: a launch that opened a link, a resumed route or a session gate's return never gets the tutorial.
+      tutorialOffered.current = true
+      const root = navigation.getRootState()
+      if (!seen && root?.routes.length === 1 && root.routes[0].name === 'Home') navigation.navigate('Help')
+    })
+    return () => { live = false }
+  }, [services, navigation, owner, state.phase, state.transition, linksSettled, navigationReady])
   function resetTo(intent: NavigationIntent) {
     const route = routeForIntent(intent)
     navigation.reset({ index: route.name === 'Home' ? 0 : 1, routes: route.name === 'Home' ? [{ name: 'Home' }] : [{ name: 'Home' }, route] })
@@ -157,7 +176,7 @@ export function AppRoot({ services }: { services: Services }) {
       {state.issue === 'maintenance' && <OfflineStrip kind="maintenance" inset={state.online} />}
       <TopInsetConsumed.Provider value={!state.online || state.issue === 'maintenance'}>
       <View style={styles.flex} pointerEvents={state.transition ? 'none' : 'auto'}>
-        <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={() => { resumeIntent(); const pack = services.config.design?.pack; if (pack) navigation.navigate('Pack', { pack }); const route = services.config.design?.route; if (route) navigation.navigate(route) }} onStateChange={rememberRoute}>
+        <NavigationContainer key={state.ownerEpoch} ref={navigation} onReady={() => { resumeIntent(); const pack = services.config.design?.pack; if (pack) navigation.navigate('Pack', { pack }); const route = services.config.design?.route; if (route === 'Help') navigation.navigate('Help', { card: services.config.design?.card }); else if (route) navigation.navigate(route); setNavigationReady(value => value + 1) }} onStateChange={rememberRoute}>
           <Stack.Navigator screenOptions={{ headerShown: false, animation: reducedMotion ? 'fade' : 'default', gestureEnabled: !state.transition, contentStyle: { backgroundColor: color.paper } }}>
             <Stack.Screen name="Home">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Home'>) => <HomeScreen services={services} onStats={() => stack.navigate('Stats')} onAccount={() => stack.navigate('Account')} onGame={target => stack.navigate('Game', { target })} onPack={pack => stack.navigate('Pack', { pack })} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} />}</Stack.Screen>
             <Stack.Screen name="Pack">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Pack'>) => <PackScreen services={services} pack={route.params.pack} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onGame={(target, replay) => stack.navigate('Game', replay ? { target, replay: true } : { target })} />}</Stack.Screen>
@@ -168,7 +187,7 @@ export function AppRoot({ services }: { services: Services }) {
             <Stack.Screen name="Login">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Login'>) => <AuthScreen services={services} kind="login" onBack={back(stack)} onSwitch={() => stack.replace('Register')} onGuest={continueGuest} onPrivacy={() => stack.navigate('Privacy')} />}</Stack.Screen>
             <Stack.Screen name="Register">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Register'>) => <AuthScreen services={services} kind="register" onBack={back(stack)} onSwitch={() => stack.replace('Login')} onGuest={continueGuest} onPrivacy={() => stack.navigate('Privacy')} />}</Stack.Screen>
             <Stack.Screen name="Delete">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Delete'>) => <DeleteScreen services={services} onBack={back(stack)} />}</Stack.Screen>
-            <Stack.Screen name="Help">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Help'>) => <InfoScreen kind="help" services={services} onBack={back(stack)} />}</Stack.Screen>
+            <Stack.Screen name="Help" options={{ presentation: 'fullScreenModal', animation: reducedMotion ? 'fade' : 'slide_from_bottom' }}>{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Help'>) => <HowToRoute services={services} card={route.params?.card} onClose={back(stack)} onPractice={practice => { if (practice.kind === 'pack') stack.replace('Pack', { pack: 'BEGINNER' }); else stack.replace('Game', practice.replay ? { target: practice.target, replay: true } : { target: practice.target }) }} />}</Stack.Screen>
             <Stack.Screen name="Privacy">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Privacy'>) => <InfoScreen kind="privacy" services={services} onBack={back(stack)} />}</Stack.Screen>
             <Stack.Screen name="Support">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Support'>) => <InfoScreen kind="support" services={services} onBack={back(stack)} />}</Stack.Screen>
           </Stack.Navigator>

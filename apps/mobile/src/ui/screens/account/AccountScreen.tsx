@@ -7,14 +7,14 @@ import { color, radius, space } from '../../theme/tokens.ts'
 import { ScreenHeader } from '../ScreenHeader.tsx'
 import type { InfoKind } from './InfoScreen.tsx'
 
-const rows: { kind: InfoKind; label: string; icon: IconName }[] = [
+const rows: { kind: InfoKind | 'help'; label: string; icon: IconName }[] = [
   { kind: 'help', label: 'How to play', icon: 'help' },
   { kind: 'privacy', label: 'Privacy', icon: 'privacy' },
   { kind: 'support', label: 'Support', icon: 'support' },
 ]
 
 /** Account (spec 8.8): who is playing, sign in or out, help and info, and the separate deletion zone. */
-export function AccountScreen({ services, onBack, onLogin, onRegister, onDelete, onInfo }: { services: Services; onBack: () => void; onLogin: () => void; onRegister: () => void; onDelete: () => void; onInfo: (kind: InfoKind) => void }) {
+export function AccountScreen({ services, onBack, onLogin, onRegister, onDelete, onInfo }: { services: Services; onBack: () => void; onLogin: () => void; onRegister: () => void; onDelete: () => void; onInfo: (kind: InfoKind | 'help') => void }) {
   const state = useSyncExternalStore(services.runtime.subscribe, services.runtime.getSnapshot)
   const [saved, setSaved] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
   const guest = !state.identity || state.identity.isAnonymous

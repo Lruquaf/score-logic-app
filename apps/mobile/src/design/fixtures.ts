@@ -10,12 +10,12 @@ import type { Services } from '../ui/services'
 
 export const studioStates = ['ready', 'loading', 'offline', 'section-error', 'update-required', 'conflict', 'session-gate'] as const
 export type StudioState = typeof studioStates[number]
-export const studioScreens = ['Home', 'Home+Continue', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'Help'] as const
+export const studioScreens = ['Home', 'Home+Continue', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'How to play'] as const
 export type StudioScreen = typeof studioScreens[number]
 /** Studio screens that open the real game route (daily) through the shell. */
 export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
 /** Studio screens that open on top of Home. */
-const accountRoutes: Partial<Record<StudioScreen, 'Account' | 'Login' | 'Register' | 'Delete' | 'Help'>> = { 'Account guest': 'Account', 'Account signed-in': 'Account', Login: 'Login', Register: 'Register', Delete: 'Delete', Help: 'Help' }
+const accountRoutes: Partial<Record<StudioScreen, 'Account' | 'Login' | 'Register' | 'Delete' | 'Help'>> = { 'Account guest': 'Account', 'Account signed-in': 'Account', Login: 'Login', Register: 'Register', Delete: 'Delete', 'How to play': 'Help' }
 export const studioOrigin = 'https://design.scorelogic.invalid'
 export const exampleScores = [[2, 1], [1, 1], [0, 1], [3, 0], [2, 2], [0, 2]]
 const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
@@ -73,7 +73,8 @@ function memoryPorts() {
   return { vault, store }
 }
 
-export async function createStudioServices(state: StudioState = 'ready', screen: StudioScreen = 'Home'): Promise<Services> {
+/** `card` (1-5) opens How to play at that card, e.g. 4 for the solving demo. */
+export async function createStudioServices(state: StudioState = 'ready', screen: StudioScreen = 'Home', card = 1): Promise<Services> {
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
   let user: SessionData = { user: screen === 'Account signed-in' ? { id: 'studio-account', email: 'player@example.invalid', isAnonymous: false } : { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
   await ports.vault.set('session', user)
@@ -185,6 +186,6 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     await ports.store.savePuzzle(user.user.id, item.id, wrap({ puzzle: current.puzzle, progress: current.progress as Progress }))
     await ports.store.saveDraft({ owner: user.user.id, puzzleId: item.id, attemptId: current.progress.currentAttempt!.id, revision: current.progress.revision, snapshot, dirty: false })
   }
-  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : screen === 'Pack' ? { pack: 'BEGINNER' as const } : accountRoutes[screen] ? { route: accountRoutes[screen] } : undefined
+  const design = screen === 'Hint sheet' ? { sheet: 'hint' as const } : screen === 'More' ? { sheet: 'more' as const } : screen === 'Reveal confirm' ? { sheet: 'reveal' as const } : screen === 'Check wrong' || screen === 'Solved' ? { check: true } : screen === 'Game+Notes' ? { notes: true } : screen === 'Game+Analyze' ? { analyze: true } : screen === 'Pack' ? { pack: 'BEGINNER' as const } : accountRoutes[screen] ? { route: accountRoutes[screen], ...(screen === 'How to play' ? { card: card - 1 } : {}) } : undefined
   return { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: studioOrigin, webOrigin: studioOrigin, scheme: 'scorelogic-design', buildId: 'design-studio-fixtures', design: state === 'offline' ? { ...design, offline: true } : design } }
 }

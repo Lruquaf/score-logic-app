@@ -8,7 +8,7 @@ import { color, motion, radius } from '../../theme/tokens.ts'
 
 export type CellState = 'given' | 'entry' | 'active' | 'hint' | 'answer' | 'wrong'
 
-const looks: Record<CellState, { bg: string; line: string; ink: string }> = {
+export const cellLooks: Record<CellState, { bg: string; line: string; ink: string }> = {
   given: { bg: color.forest, line: color.forestDeeper, ink: color.lime },
   entry: { bg: color.card, line: color.cellLine, ink: color.ink },
   active: { bg: color.activeSoft, line: color.field, ink: color.ink },
@@ -29,7 +29,7 @@ export const ScoreCell = memo(function ScoreCell({ value, state, selected = stat
   value: number | null; state: CellState; selected?: boolean; candidates: number[] | null; legacyNote: boolean; label: string; hint?: string; onPress: () => void; disabled?: boolean
 }) {
   const reduced = useReducedMotion()
-  const look = looks[state]
+  const look = cellLooks[state]
   const marks = value === null && candidates ? candidateMarks(candidates) : []
   const editable = (state === 'entry' || state === 'active' || state === 'wrong') && !disabled
   const scale = useSharedValue(1), opacity = useSharedValue(1)
