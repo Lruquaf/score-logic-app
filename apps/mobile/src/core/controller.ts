@@ -115,12 +115,12 @@ export class PuzzleController {
     const changedTarget = this.target !== target
     this.target = target
     if (changedTarget) { this.analysisTicket++; this.stopAutoAnalysis(); this.publish({ data: null, draft: null, notice: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }) }
-    // Refreshing the online board already on screen (poll, focus, foreground) is silent: no loading state, so
+    // Refreshing the board already on screen (poll, focus, foreground, reconnect) is silent: no loading state, so
     // tools, keypad and cells stay usable. Edits made meanwhile are merged (the latest on-screen draft is the local
     // side). If a command or timing call runs meanwhile, this fetch is older than its receipt and is dropped, then
-    // re-run once after that call settles. A first load, a new target, a new owner or leaving offline shows loading.
+    // re-run once after that call settles. A first load, a new target or a new owner shows loading.
     const shownData = this.state.data
-    let silent = !changedTarget && !this.state.offline && Boolean(shownData && this.state.draft?.puzzleId === shownData.data.puzzle.id)
+    let silent = !changedTarget && Boolean(shownData && this.state.draft?.puzzleId === shownData.data.puzzle.id)
     const operations = this.operations
     const overtaken = () => silent && (this.operation || this.operations !== operations || this.state.data !== shownData)
     const dropOvertaken = () => {

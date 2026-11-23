@@ -13,7 +13,7 @@ const feedback = (mode: Feedback['mode']): Feedback => ({ mode, message: 'Adjust
 async function harness() {
   const saved = vault(), database = store(), rng = random(), current = puzzle()
   current.mode = 'campaign'; current.campaignPack = 'BEGINNER'; current.campaignLevel = 1
-  let canonical = progress(current), result = analysisFixture(), analysisGate: Promise<void> | null = null, readGate: Promise<void> | null = null, lost = false
+  let canonical = progress(current), result = analysisFixture(), analysisGate: Promise<void> | null = null, readGate: Promise<void> | null = null, lost = false, failRead = false
   const commands: Command[] = [], receipts = new Map<string, unknown>()
   await saved.set('session', identity())
   const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async (url, options) => {
@@ -30,13 +30,14 @@ async function harness() {
       if (lost) { lost = false; throw new Error('reply lost') }
       return json(receipt)
     }
+    if (failRead) return json({ error: { code: 'INTERNAL', message: 'Service unavailable.' } }, 503)
     const snapshot = clone(canonical)
     if (readGate) { const gate = readGate; readGate = null; await gate }
     return json(envelope({ puzzle: current, progress: snapshot }))
   })
   const controller = new PuzzleController(client, database, rng)
   await controller.load()
-  return { controller, current, database, commands, client, saved, setAnalysis: (data: BoardAnalysis) => { result = data }, deferAnalysis: (gate: Promise<void>) => { analysisGate = gate }, loseReply: () => { lost = true }, remote: (change: (value: typeof canonical) => void) => { canonical = clone(canonical); change(canonical) },
+  return { controller, current, database, commands, client, saved, setAnalysis: (data: BoardAnalysis) => { result = data }, deferAnalysis: (gate: Promise<void>) => { analysisGate = gate }, loseReply: () => { lost = true }, failReads: (on: boolean) => { failRead = on }, remote: (change: (value: typeof canonical) => void) => { canonical = clone(canonical); change(canonical) },
     /** The next GET of the board reads the server now but answers only after `release()`. */
     holdRead: () => { let release!: () => void; readGate = new Promise<void>(resolve => { release = resolve }); return () => release() }, seedHistory: () => { canonical.firstAttempt = { ...canonical.currentAttempt!, status: 'SOLVED', elapsedTimeSec: 80 }; canonical.bestAttempt = { ...canonical.firstAttempt, elapsedTimeSec: 60 }; canonical.timeTakenSec = 80 } }
 }
@@ -241,5 +242,43 @@ test('typing during a background refresh does not cancel it: a board moved on an
     assert.ok(state.conflict)
     assert.equal(state.draft!.snapshot.inputs.m1.home, 3)
     assert.equal(state.draft!.dirty, true)
+  } finally { h.controller.dispose() }
+})
+
+test('while the server fails (cached board), a background refresh stays silent, keeps the same error and accepts moves', async () => {
+  const h = await harness()
+  try {
+    await h.controller.load(h.current.id) // a campaign board is cached under its id
+    h.failReads(true)
+    await h.controller.load()
+    const before = h.controller.getSnapshot()
+    assert.equal(before.offline, true)
+    assert.ok(before.error)
+    const seen: { loading: boolean; error: string | null; failure: unknown }[] = []
+    const stop = h.controller.subscribe(() => { const state = h.controller.getSnapshot(); seen.push({ loading: state.loading, error: state.error, failure: state.failure }) })
+    const refresh = h.controller.load()
+    assert.equal(h.controller.setScore('m1', 'home', '3'), true)
+    await refresh; await tick(); stop()
+    assert.deepEqual(seen.filter(entry => entry.loading), [])
+    assert.ok(seen.every(entry => entry.error === before.error && entry.failure === before.failure), 'the same error is not cleared or re-published')
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.inputs.m1.home, 3)
+    // The server recovers: the next refresh clears the offline board.
+    h.failReads(false)
+    await h.controller.load()
+    assert.equal(h.controller.getSnapshot().offline, false)
+    assert.equal(h.controller.getSnapshot().error, null)
+  } finally { h.controller.dispose() }
+})
+
+test('an owner change during a background refresh shows loading instead of an empty board', async () => {
+  const h = await harness()
+  try {
+    await h.saved.set('session', identity('guest-two'))
+    const seen = await loadingDuring(h.controller, () => h.controller.load())
+    assert.ok(seen.includes(true))
+    const state = h.controller.getSnapshot()
+    assert.equal(state.identity!.id, 'guest-two')
+    assert.equal(state.draft!.owner, 'guest-two')
+    assert.equal(state.loading, false)
   } finally { h.controller.dispose() }
 })
