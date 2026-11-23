@@ -7,7 +7,8 @@ const now = new Date('2026-11-12T12:00:00Z')
 const attempt = {
   id: '00000000-0000-4000-8000-000000000001', kind: 'STANDARD' as const, status: 'ACTIVE' as const,
   startedAt: new Date(now.getTime() - 9001_000), completedAt: null,
-  elapsedTimeSec: 7200, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: 0
+  elapsedTimeSec: 7200, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: 0,
+  lastEventAt: now, timingMode: 'WALL' as const, activeSince: null
 }
 
 describe('long-running puzzle time', () => {
@@ -19,7 +20,7 @@ describe('long-running puzzle time', () => {
     expect(submitPuzzleSchema.safeParse({ attemptId: attempt.id, timeTakenSec: seconds }).success).toBe(true)
     expect(answerRevealSchema.safeParse({ attemptId: attempt.id, elapsedTimeSec: seconds }).success).toBe(true)
     expect(puzzleProgressStateSchema.safeParse({ ...sampleProgressEnvelope.currentState, elapsedTimeSec: seconds }).success).toBe(true)
-    expect(puzzleAttemptSummarySchema.safeParse({ ...attempt, startedAt: attempt.startedAt.toISOString(), elapsedTimeSec: seconds }).success).toBe(true)
+    expect(puzzleAttemptSummarySchema.safeParse({ ...attempt, startedAt: attempt.startedAt.toISOString(), lastEventAt: undefined, timingMode: undefined, activeSince: undefined, elapsedTimeSec: seconds }).success).toBe(true)
     expect(puzzleProgressEnvelopeSchema.safeParse({ ...sampleProgressEnvelope, timeTakenSec: seconds }).success).toBe(true)
   })
   it.each([-1, 1.5, Infinity, MAX_ELAPSED_TIME_SEC + 1])('rejects invalid or unstorable request time %s', (seconds) => {

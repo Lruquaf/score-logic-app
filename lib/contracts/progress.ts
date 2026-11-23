@@ -71,4 +71,7 @@ export interface PuzzleAttemptSummary {
   hintTypes: HintType[]
   answerRevealedAt: string | null
   submissionCount: number
+  /** Present only for attempts that use server-measured active play time. */
+  timingMode?: 'WALL' | 'ACTIVE'
+  activeSince?: string | null
 }

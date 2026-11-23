@@ -23,6 +23,7 @@ import { PUT as progress } from '@/lib/services/puzzle-handlers/progress'
 import { POST as hint } from '@/lib/services/puzzle-handlers/hint'
 import { POST as submit } from '@/lib/services/puzzle-handlers/submit'
 import { POST as reveal } from '@/lib/services/puzzle-handlers/answer'
+import { pause, resume } from '@/lib/services/puzzle-handlers/timing'
 
 export async function nativeAuthAction(request: NextRequest, action: string) {
   try {
@@ -67,7 +68,7 @@ export async function nativePuzzleCommand(request: NextRequest, rawPuzzleId: str
         method: command.type === 'progress' ? 'PUT' : 'POST', headers,
         body: JSON.stringify(payload)
       })
-      const handlers = { attempt, progress, hint, submit, reveal }
+      const handlers = { attempt, progress, hint, submit, reveal, resume, pause }
       const response = await handlers[command.type](adaptedRequest, { params: Promise.resolve({ id: puzzleId }) })
       // A concurrent retry can encounter the terminal-state precheck after the
       // first transaction committed. Its durable receipt still takes priority.

@@ -146,7 +146,9 @@ export const puzzleAttemptSummarySchema = z.object({
   hintsUsed: z.number().int().min(0),
   hintTypes: hintTypesSchema,
   answerRevealedAt: z.string().datetime().nullable(),
-  submissionCount: z.number().int().min(0)
+  submissionCount: z.number().int().min(0),
+  timingMode: z.enum(['WALL', 'ACTIVE']).optional(),
+  activeSince: z.string().datetime().nullable().optional()
 })
 
 export const startPuzzleAttemptSchema = z.object({

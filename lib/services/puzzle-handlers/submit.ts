@@ -6,6 +6,7 @@ import { ZodError } from 'zod'
 import { errorResponse, jsonResponse, withResponseCookie } from '@/lib/api/http'
 import { ensureRequestUser } from '@/lib/auth/anonymous'
 import {
+  activeSegmentAfterActivity,
   appendAttemptEvent,
   AttemptUnavailableError,
   authoritativeElapsedTimeSec,
@@ -190,6 +191,9 @@ async function handle(
           status: isCorrect ? AttemptStatus.SOLVED : AttemptStatus.ACTIVE,
           completedAt: isCorrect ? now : null,
           elapsedTimeSec,
+          // A solve closes the (already banked) active segment; a wrong answer
+          // is activity and keeps a running segment going from now.
+          ...(isCorrect ? { activeSince: null } : activeSegmentAfterActivity(attempt, now)),
           submissionCount: nextSubmissionCount,
           lastEventAt: now,
           currentState: currentState as unknown as Prisma.InputJsonValue

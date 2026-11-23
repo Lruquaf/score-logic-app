@@ -176,6 +176,33 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     expect((await command('reveal', payload, initial.revision, revealId)).body.data).toEqual(shown.body.data)
   })
 
+  it('measures active play time with resume/pause receipts that never consume the board revision', async () => {
+    const initial = await start(), payload = { attemptId: initial.result.attempt.id }
+    await prisma.puzzleAttempt.update({ where: { id: payload.attemptId }, data: { startedAt: new Date(Date.now() - 90_000) } })
+    const resumed = await command('resume', payload, initial.revision)
+    expect(resumed.status).toBe(200)
+    puzzleCommandResponseSchema.parse(resumed.body)
+    expect(resumed.body.data.revision).toBe(initial.revision)
+    expect(resumed.body.data.result.attempt).toMatchObject({ timingMode: 'ACTIVE', elapsedTimeSec: 90 })
+    expect(resumed.body.data.result.attempt.activeSince).not.toBeNull()
+    // The running segment started 40 s ago (server time), then the game screen closed.
+    await prisma.puzzleAttempt.update({ where: { id: payload.attemptId }, data: { activeSince: new Date(Date.now() - 40_000), lastEventAt: new Date(Date.now() - 10_000) } })
+    const pauseId = randomUUID()
+    const paused = await command('pause', payload, 0, pauseId)
+    expect(paused.status).toBe(200)
+    expect(paused.body.data.result.attempt).toMatchObject({ timingMode: 'ACTIVE', activeSince: null })
+    const banked = paused.body.data.result.attempt.elapsedTimeSec
+    expect(banked).toBeGreaterThanOrEqual(130)
+    expect(banked).toBeLessThan(135)
+    expect((await command('pause', payload, 0, pauseId)).body.data).toEqual(paused.body.data)
+    expect((await prisma.puzzleAttempt.findUniqueOrThrow({ where: { id: payload.attemptId } })).elapsedTimeSec).toBe(banked)
+    // The board revision is untouched, so the client's next autosave keeps its base.
+    const state = initial.result.progress.currentState
+    const saved = await command('progress', { ...payload, progress: { ...state, updatedAt: new Date(Date.now() + 1_000).toISOString() } }, initial.revision)
+    expect(saved.status).toBe(200)
+    expect(saved.body.data.result.progress.currentAttempt).toMatchObject({ elapsedTimeSec: banked, activeSince: null })
+  })
+
   it('shares revision CAS with web cookie writers; legacy revisionless writes cannot overwrite a native board', async () => {
     identity = await account()
     const initial = await start()

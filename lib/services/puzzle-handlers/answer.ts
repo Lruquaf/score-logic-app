@@ -121,6 +121,7 @@ async function handle(
           completedAt: now,
           answerRevealedAt: now,
           elapsedTimeSec,
+          activeSince: null,
           lastEventAt: now,
           currentState: currentState as unknown as Prisma.InputJsonValue
         }

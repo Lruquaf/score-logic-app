@@ -14,6 +14,7 @@ export const hintTypeSchema = z.literal('reveal')
 export const matchOutcomeSchema = z.enum(['HOME_WIN', 'DRAW', 'AWAY_WIN'])
 export const progressStatusSchema = z.enum(['IN_PROGRESS', 'COMPLETED', 'ABANDONED'])
 export const scoreSchema = z.number().int().min(0).max(20)
+export const attemptTimingModeSchema = z.enum(['WALL', 'ACTIVE'])
 
 export const teamSchema = z.object({
   id: identifierSchema, code: z.string().min(2).max(5), nameEn: z.string().min(1),
@@ -77,7 +78,11 @@ export const puzzleAttemptSummarySchema = z.object({
   status: z.enum(['ACTIVE', 'SOLVED', 'REVEALED', 'ABANDONED']),
   startedAt: isoDateTimeSchema, completedAt: isoDateTimeSchema.nullable(),
   elapsedTimeSec: elapsedTimeSchema, hintsUsed: z.number().int().min(0), hintTypes: hintTypesSchema,
-  answerRevealedAt: isoDateTimeSchema.nullable(), submissionCount: z.number().int().min(0)
+  answerRevealedAt: isoDateTimeSchema.nullable(), submissionCount: z.number().int().min(0),
+  // Present only after a client opted the attempt into server-measured active
+  // play time. elapsedTimeSec is the value at meta.serverTime; a non-null
+  // activeSince means the segment is running and may be ticked locally.
+  timingMode: attemptTimingModeSchema.optional(), activeSince: isoDateTimeSchema.nullable().optional()
 }).strict()
 export const puzzleProgressEnvelopeSchema = z.object({
   puzzleId: puzzleIdSchema, revision: revisionSchema.default(0), status: progressStatusSchema,

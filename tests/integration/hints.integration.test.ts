@@ -167,6 +167,35 @@ describe('hint transaction concurrency and retry', () => {
     }
   })
 
+  it('solves a paused active-play attempt with its banked time and calibrates with it', async () => {
+    await prisma.puzzleAttempt.update({ where: { id: attemptId }, data: {
+      startedAt: new Date(Date.now() - 9001_000), lastEventAt: new Date(Date.now() - 8000_000),
+      timingMode: 'ACTIVE', activeSince: null, elapsedTimeSec: 75
+    } })
+    const inputs = Object.fromEntries(puzzle.solution.map((m) => [m.id, { home: m.homeScore, away: m.awayScore }]))
+    const response = await submitAnswer(new NextRequest(`http://localhost/api/puzzles/${puzzle.id}/submit`, {
+      method: 'POST', headers: { cookie: `sl-anon-id=${userId}`, 'Idempotency-Key': randomUUID() },
+      body: JSON.stringify({ attemptId, inputs, timeTakenSec: 99999 })
+    }), { params: Promise.resolve({ id: puzzle.id }) })
+    expect(response.status).toBe(200)
+    expect((await response.json()).progress.timeTakenSec).toBe(75)
+    expect(await prisma.puzzleAttempt.findUniqueOrThrow({ where: { id: attemptId } }))
+      .toMatchObject({ status: 'SOLVED', elapsedTimeSec: 75, activeSince: null })
+    const windowEnd = new Date(Date.now() + 60_000)
+    const run = await calibrateObservedDifficulty({
+      windowStart: new Date(windowEnd.getTime() - 86_400_000), windowEnd,
+      minimumSampleSize: 1, staleAttemptHours: 24
+    }, prisma)
+    try {
+      const observation = await prisma.puzzleDifficultyObservation.findUniqueOrThrow({
+        where: { runId_puzzleId: { runId: run.id, puzzleId: puzzle.id } }
+      })
+      expect(observation.medianSolveTimeSec).toBe(75)
+    } finally {
+      await prisma.difficultyCalibrationRun.delete({ where: { id: run.id } })
+    }
+  })
+
   it('repeated requests for a correct full board consume no hints', async () => {
     const inputs = Object.fromEntries(puzzle.solution.map((m) => [m.id, { home: m.homeScore, away: m.awayScore }]))
     const id = randomUUID()

@@ -15,6 +15,7 @@ import { getPuzzleProgress, upsertPuzzleProgress } from '@/lib/db/queries/progre
 import {
   acquireAttemptLock,
   appendAttemptEvent,
+  activeSegmentAfterActivity,
   AttemptUnavailableError,
   authoritativeElapsedTimeSec,
   getOwnedAttempt,
@@ -155,7 +156,8 @@ async function handle(
         data: {
           currentState: currentState as unknown as Prisma.InputJsonValue,
           elapsedTimeSec,
-          lastEventAt: now
+          lastEventAt: now,
+          ...activeSegmentAfterActivity(attempt, now)
         }
       })
       await appendAttemptEvent(
