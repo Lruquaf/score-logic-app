@@ -334,9 +334,18 @@ test('timer has no 120-minute cap and terminal attempts use the official saved d
   assert.equal(secondsElapsed(state, snapshot, 0, Date.now() + 3600_000), 9001)
   const message = shareInvitation(current, state, snapshot, origin)
   assert.match(message, /2:30:01/)
-  assert.match(message, /Hints: 0/)
-  assert.match(message, /Can you beat my time/)
+  assert.match(message, /0 hints/)
+  assert.match(message, /Can you beat it\?/)
   assert.equal(message.includes('homeScore'), false)
+  // The link ends the message so chat apps build the preview card, and carries the time and hints for that card.
+  assert.ok(message.endsWith(`${origin}/puzzles/${encodeURIComponent(current.id)}?t=9001&h=0`))
+})
+
+test('shared result links open in the app; any other query is still refused', () => {
+  const id = 'ckscorepuzzledaily000000001'
+  assert.equal(parsePuzzleLink(`${origin}/puzzles/${id}?t=192&h=0`, origin, 'scorelogic-dev'), id)
+  assert.equal(parsePuzzleLink(`${origin}/puzzles/${id}?h=2&t=60`, origin, 'scorelogic-dev'), id)
+  for (const query of ['?t=192&h=0&token=x', '?t=abc&h=0', '?t=1', '?t=1&h=1&t=2', '?t=1&h=1#x']) assert.equal(parsePuzzleLink(`${origin}/puzzles/${id}${query}`, origin, 'scorelogic-dev'), null)
 })
 
 test('HTTPS and configured deep links accept only public puzzle identity, never credentials', () => {

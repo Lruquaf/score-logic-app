@@ -82,7 +82,14 @@ export function formatDuration(seconds: number) {
 }
 
 export function puzzleLabel(puzzle: Puzzle) {
-  return puzzle.mode === 'daily' ? `Daily · ${puzzle.dailyDate}` : `${puzzle.campaignPack?.toLowerCase()} · Level ${puzzle.campaignLevel}`
+  return puzzle.mode === 'daily' ? `Daily · ${puzzle.dailyDate}` : `${puzzle.campaignPack ? puzzle.campaignPack.charAt(0) + puzzle.campaignPack.slice(1).toLowerCase() : 'Campaign'} · Level ${puzzle.campaignLevel}`
+}
+
+/** Shared result links may carry only `t` (seconds) and `h` (hints), both together, each once, digits only. */
+function sharedResultQuery(params: URLSearchParams) {
+  const keys = [...params.keys()]
+  if (keys.length === 0) return true
+  return keys.length === 2 && keys.includes('t') && keys.includes('h') && /^\d{1,10}$/.test(params.get('t')!) && /^\d{1,2}$/.test(params.get('h')!)
 }
 
 export function parsePuzzleLink(value: string, webOrigin: string, scheme: string): string | null {
@@ -90,7 +97,7 @@ export function parsePuzzleLink(value: string, webOrigin: string, scheme: string
     const url = new URL(value)
     const trustedWeb = url.protocol === 'https:' && url.origin === new URL(webOrigin).origin
     const trustedScheme = url.protocol === `${scheme}:`
-    if ((!trustedWeb && !trustedScheme) || url.username || url.password || url.search || url.hash) return null
+    if ((!trustedWeb && !trustedScheme) || url.username || url.password || url.hash || !sharedResultQuery(url.searchParams)) return null
     const path = trustedScheme && url.hostname ? `/${url.hostname}${url.pathname}` : url.pathname
     const match = /^\/puzzles\/([a-zA-Z0-9_-]{1,128})\/?$/.exec(path)
     return match?.[1] ?? null
@@ -101,5 +108,8 @@ export function shareInvitation(puzzle: Puzzle, progress: Progress, snapshot: Sn
   if (progress.currentAttempt?.status !== 'SOLVED') throw new Error('Only a confirmed solved attempt can be shared.')
   const time = progress.currentAttempt?.elapsedTimeSec ?? progress.timeTakenSec ?? 0
   const grid = puzzle.matches.map(match => (['home', 'away'] as const).map(side => source(puzzle, snapshot, match.id, side) === 'entry' ? '🟩' : source(puzzle, snapshot, match.id, side) === 'given' ? '⬜' : '🟦').join('')).join('\n')
-  return `ScoreLogic ⚽\n${puzzleLabel(puzzle)}\n${progress.currentAttempt.kind === 'REPLAY' ? 'Replay result' : 'Solved challenge'}\n⏱ ${formatDuration(time)} · Hints: ${progress.currentAttempt?.hintsUsed ?? progress.hintsUsed}\n${grid}\nCan you beat my time? Reconstruct the scores and take the challenge.\n${webOrigin.replace(/\/$/, '')}/puzzles/${encodeURIComponent(puzzle.id)}`
+  const hints = progress.currentAttempt?.hintsUsed ?? progress.hintsUsed
+  const link = `${webOrigin.replace(/\/$/, '')}/puzzles/${encodeURIComponent(puzzle.id)}?t=${Math.max(0, Math.floor(time))}&h=${hints}`
+  // The link goes last so chat apps build the preview card from it; the card shows this time and hint count.
+  return `ScoreLogic · ${puzzleLabel(puzzle)}\n${progress.currentAttempt.kind === 'REPLAY' ? 'Replay' : 'Solved'} in ${formatDuration(time)} · ${hints} ${hints === 1 ? 'hint' : 'hints'}\n${grid}\nCan you beat it?\n${link}`
 }
