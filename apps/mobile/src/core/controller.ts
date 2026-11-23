@@ -360,8 +360,9 @@ export class PuzzleController {
       if (type === 'progress') {
         // Typing during the save queues more local writes; wait for them rather than failing the background save.
         for (let tries = 0; !this.state.localSaved && tries < 3; tries++) await this.writes
-        // Still not on the device: skip this save and keep any storage warning. The next successful local write re-arms it.
-        if (!this.state.localSaved) { this.publish({ pending: false, pendingType: null, ...earlier }); return }
+        // Still not on the device: skip this save and keep any storage warning (one raised during the wait wins over
+        // the earlier one). The next successful local write re-arms it.
+        if (!this.state.localSaved) { this.publish({ pending: false, pendingType: null, error: this.state.error ?? earlier.error, failure: this.state.failure ?? earlier.failure }); return }
       }
       if (!this.state.localSaved) throw new Error('Save this draft on the device before sending an operation.')
       const commandId = this.random.uuid()

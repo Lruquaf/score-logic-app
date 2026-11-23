@@ -223,3 +223,20 @@ test('when device saves keep failing, the storage warning stays and the autosave
     assert.equal(h.controller.getSnapshot().error, warning)
   } finally { h.controller.dispose() }
 })
+
+test('a storage warning raised by an edit typed during the autosave wait is not replaced by the older error', async () => {
+  const h = await harness()
+  try {
+    h.controller.setScore('m1', 'home', '3')
+    await settle()
+    const saving = h.controller.sync()
+    h.database.saveDraft = async () => { throw new Error('disk full') }
+    assert.equal(h.controller.setScore('m1', 'away', '4'), true)
+    await saving
+    const state = h.controller.getSnapshot()
+    assert.match(state.error!, /could not be saved on this device/)
+    assert.equal(state.localSaved, false)
+    assert.equal(state.pending, false)
+    assert.equal(h.progressRequests().length, 0)
+  } finally { h.controller.dispose() }
+})
