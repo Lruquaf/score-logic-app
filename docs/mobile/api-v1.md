@@ -70,13 +70,19 @@ Progress `revision` içerir; legacy DTO/fixture'da eksikse runtime şeması `0` 
 }
 ```
 
-`type`: `attempt|progress|hint|submit|reveal`. `puzzleCommandSchema` işlem tipine göre payload'ı doğrular. Payload'lar mevcut web request sözleşmesine karşılık gelir:
+`type`: `attempt|progress|hint|submit|reveal|resume|pause`. `puzzleCommandSchema` işlem tipine göre payload'ı doğrular. Payload'lar mevcut web request sözleşmesine karşılık gelir:
 
 - `attempt`: `{kind:STANDARD|REPLAY,forceNew?}`.
 - `progress`: `{attemptId,progress}`; progress puzzle kimliği, skor/not snapshot'ı ve süre alanlarını taşır.
 - `hint`: `{attemptId,hintType:reveal,expectedHintCount,currentInputs,...}`. `requestId` verilirse commandId ile aynı olmalıdır; route aynı kimliği hint motoruna bağlar.
 - `submit`: `{attemptId,inputs,timeTakenSec,...}`. Idempotency anahtarı commandId'dir.
 - `reveal`: `{attemptId,currentInputs?,elapsedTimeSec?,...}`.
+- `resume`: `{attemptId}`. Oyun ekranı açıldığında ve açık kaldıkça yaklaşık 60 saniyede bir (heartbeat) gönderilir. `WALL` attempt'i `ACTIVE` moda geçirir ve o ana kadarki duvar saati süresini `elapsedTimeSec`'e aktarır; duraklatılmış `ACTIVE` attempt'i sunucu saatiyle yeniden başlatır; çalışan attempt'te çalışan bölümü (5 dakikalık sınırla) aktarıp yeniden başlatır.
+- `pause`: `{attemptId}`. Oyun ekranından çıkınca/arka plana geçince gönderilir. Çalışan bölümü aktarır ve `activeSince=null` yapar; aksi halde no-op'tur.
+
+`resume`/`pause` hiçbir süre değeri kabul etmez (strict payload); resmi süre yalnız sunucu saatidir. Bitmiş attempt'te `409 CONFLICT`, `details.reason = ATTEMPT_TERMINAL` döner. Bu iki komut board'u değiştirmediği için `baseRevision` zorunlu alan olarak gönderilir ama **kontrol edilmez ve revision'ı tüketmez**; `data.revision` mevcut revision'dır. Böylece uçuştaki autosave veya başka cihazın heartbeat'i sonraki board kaydını `409 REVISION_CONFLICT`'e düşürmez. Command UUID idempotency'si diğer komutlarla aynıdır: aynı UUID aynı receipt'i döner ve süre iki kez aktarılmaz. Rate limit attempt kuralıyla paylaşılır (native kullanıcı başına dakikada 60). Diğer komutlar (`progress`, `hint`, `submit`, `reveal`) `ACTIVE` attempt'te etkinlik sayılır; çözüm/Reveal çalışan bölümü aktarıp süreyi sabitler. Duraklatılmış attempt'i yalnız `resume` başlatır.
+
+Attempt özeti (`attempt`, `progress.currentAttempt|firstAttempt|bestAttempt`) `ACTIVE` modundaki attempt'lerde ek olarak `timingMode:"ACTIVE"` ve `activeSince` (ISO veya `null`) taşır. `elapsedTimeSec`, yanıtın `meta.serverTime` anındaki sunucu değeridir; `activeSince` doluysa bölüm çalışıyordur ve client yalnız gösterim için yerel olarak ilerletebilir. 5 dakikalık sınır dolmuş bölüm `activeSince:null` olarak raporlanır. `WALL` attempt'lerde bu iki alan **gönderilmez**: kurulu eski native sürümler attempt özetini strict parse eder ve bu komutları hiç göndermediği için yanıtları değişmez. Alanlar public şemada optional'dır.
 
 Tam alanlar ve varsayılanlar [commands.ts](../../packages/contracts/src/commands.ts) içinde tanımlıdır. Wire skor aralığı legacy uyumu için 0–20, mevcut oyuncu editörü 0–19'dur. Boş skor `null` ile taşınır; sıfırla aynı değildir. Maç notu en çok 180, home/away notu en çok 120 karakterdir. Sürede 120 dakika sınırı yoktur; kapasite üst sınırı 2.147.483.647 saniyedir, resmi süre sunucuda hesaplanır.
 
@@ -113,7 +119,7 @@ Aynı UUID + secret ile aynı endpoint’e yeniden POST, session artık iptal ol
 
 Belirsiz yanıt yeni UUID ile tekrar edilmez veya otomatik guest yaratılarak gizlenmez. Başarıdan sonra cihazda owner ve birleşmiş eski guest owner’larının cache/draft/outbox/archive verisi temizlenir; ilgisiz hesaplar korunur. Local cleanup yarıda kalırsa SecureStore’daki onay ve owner listesiyle yeniden başlatılır. “Start a new guest” ayrı, açık bir kullanıcı eylemidir.
 
-Backend rollout: `20261114000000_native_deletion_receipts` dahil 22 migration uygulanmalıdır. Public contract paket sürümü 1.2.0, API wire sürümü v1’dir. Bu rapordaki migration yalnız yerel test veritabanlarına uygulandı.
+Backend rollout: `20261123000000_attempt_active_timing` dahil 23 migration uygulanmalıdır. Public contract paket sürümü 1.2.0 (additive `resume`/`pause` ve optional attempt timing alanlarıyla; sürüm artışı native lockfile ile birlikte yapılır), API wire sürümü v1’dir. Deletion receipt migration'ı yalnız yerel test veritabanlarına uygulandı; `20261123000000_attempt_active_timing` henüz hiçbir veritabanına uygulanmadı.
 
 
 ## Sınırlar ve doğrulama
