@@ -1,0 +1,165 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How to play v2</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+body{margin:0;padding:24px;background:#f4f4f1;font-family:system-ui,sans-serif;color:#222}
+h2{margin:0 0 4px}.subtitle{color:#666;margin:0 0 8px;max-width:1150px}
+.phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.pcol{display:flex;flex-direction:column;gap:10px;align-items:center}
+.phone{width:320px;height:660px;border-radius:34px;overflow:hidden;position:relative;font-family:Figtree,system-ui,sans-serif;box-shadow:0 0 0 8px #1b1f1c,0 18px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;background:#EEF4EA;color:#142E24}
+.phone *{box-sizing:border-box}
+.cap{max-width:320px;font-size:13px;line-height:1.45;color:#777}
+.top{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 4px}
+.x{width:34px;height:34px;border-radius:11px;background:#fff;display:grid;place-items:center;font-weight:800;box-shadow:0 1px 2px rgba(20,46,36,.12)}
+.step{font-size:11px;font-weight:800;letter-spacing:.1em;color:#58675D}
+.art{margin:8px 14px 0;height:250px;border-radius:22px;background:linear-gradient(180deg,#1C543D,#123A2A);position:relative;overflow:hidden;display:grid;place-items:center}
+.body{padding:14px 20px 0}
+.body h3{margin:0 0 8px;font-size:22px;font-weight:800;line-height:1.15}
+.body p{margin:0;font-size:15px;line-height:1.45;color:#3B4A41}
+.dots{display:flex;gap:6px;justify-content:center;margin:auto 0 12px}
+.dots i{width:7px;height:7px;border-radius:4px;background:#C9DBC3}.dots i.on{width:20px;background:#307449}
+.cta{margin:0 14px 18px;height:50px;border-radius:16px;background:#174B36;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;box-shadow:0 3px 0 #0B2419}
+.cta.lime{background:#D1EB9B;color:#174B36;box-shadow:0 3px 0 #9DBD63}
+.badge{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#174B36;background:#D1EB9B;position:absolute;box-shadow:0 3px 0 #9DBD63}
+.cell{width:34px;height:38px;border-radius:10px;display:grid;place-items:center;font-size:18px;font-weight:800;border-bottom:4px solid}
+.given{background:#174B36;color:#D1EB9B;border-color:#0E2E21}
+.empty{background:#F4FBEF;color:#9AB394;border:2px dashed #8FBF8A;border-bottom-width:4px;border-bottom-style:solid}
+.typed{background:#fff;color:#142E24;border:1.5px solid #B9CDB4;border-bottom-width:4px}
+.tbl{background:#F6FAF3;border-radius:14px;padding:6px 10px;width:260px;color:#142E24;font-size:13px}
+.tr{display:grid;grid-template-columns:1.4fr repeat(5,1fr);align-items:center;height:28px;text-align:center;font-weight:600;border-radius:8px}
+.tr span:first-child{text-align:left;font-weight:800}
+.th{color:#58675D;font-size:10px;font-weight:800;letter-spacing:.06em;height:20px}
+.hl{background:#D1EB9B}
+.fx{display:flex;align-items:center;gap:6px;font-weight:800;font-size:14px;color:#142E24}
+.fx .t{width:34px}.fx .t:last-child{text-align:right}
+/* demo card (animated) */
+.demo{flex:1;display:flex;flex-direction:column;padding:4px 12px 0;gap:8px}
+.dtbl{background:linear-gradient(180deg,#1C543D,#123A2A);border-radius:16px;padding:8px 10px;color:#E6F5DF}
+.dtbl .tr{height:26px;font-size:13px}.dtbl .th{color:#8FBF8A}
+.dtbl .tr span{border-radius:6px}
+.dfix{background:#fff;border-radius:16px;padding:6px 10px;display:flex;flex-direction:column;gap:4px;box-shadow:0 4px 14px rgba(23,75,54,.08)}
+.dfix .fx{justify-content:center}
+.say{min-height:58px;border-radius:14px;background:#F4FBEF;border:1.5px solid #CFE6C4;padding:8px 12px;font-size:14px;line-height:1.35;font-weight:600;position:relative}
+.say div{position:absolute;inset:8px 12px;opacity:0}
+.ctrl{display:flex;justify-content:space-between;align-items:center;padding:0 2px;font-size:12px;font-weight:800;color:#307449}
+.bar{height:4px;border-radius:4px;background:#E1EEDD;overflow:hidden}.bar i{display:block;height:100%;width:0;background:#307449;animation:bar 21s linear infinite}
+@keyframes bar{to{width:100%}}
+/* timeline: 7 steps x 3s = 21s */
+@keyframes s1{0%,1%{opacity:0}2%,13%{opacity:1}14%,100%{opacity:0}}
+@keyframes s2{0%,14%{opacity:0}15%,27%{opacity:1}28%,100%{opacity:0}}
+@keyframes s3{0%,28%{opacity:0}29%,41%{opacity:1}42%,100%{opacity:0}}
+@keyframes s4{0%,42%{opacity:0}43%,55%{opacity:1}56%,100%{opacity:0}}
+@keyframes s5{0%,56%{opacity:0}57%,69%{opacity:1}70%,100%{opacity:0}}
+@keyframes s6{0%,70%{opacity:0}71%,84%{opacity:1}85%,100%{opacity:0}}
+@keyframes s7{0%,85%{opacity:0}86%,99%{opacity:1}100%{opacity:0}}
+.say .a{animation:s1 21s infinite}.say .b{animation:s2 21s infinite}.say .c{animation:s3 21s infinite}.say .d{animation:s4 21s infinite}.say .e{animation:s5 21s infinite}.say .f{animation:s6 21s infinite}.say .g{animation:s7 21s infinite}
+/* highlights */
+@keyframes hA{0%,14%{background:transparent}15%,27%{background:rgba(209,235,155,.28)}28%,100%{background:transparent}}
+@keyframes hB{0%,28%{background:transparent}29%,41%{background:rgba(209,235,155,.28)}42%,100%{background:transparent}}
+@keyframes hC{0%,1%{background:transparent}2%,13%{background:rgba(209,235,155,.28)}14%,42%{background:transparent}43%,55%{background:rgba(209,235,155,.28)}56%,100%{background:transparent}}
+@keyframes hGA{0%,56%{color:inherit;background:transparent}57%,69%{color:#142E24;background:#D1EB9B}70%,100%{color:inherit;background:transparent}}
+@keyframes hGB{0%,70%{color:inherit;background:transparent}71%,84%{color:#142E24;background:#D1EB9B}85%,100%{color:inherit;background:transparent}}
+@keyframes hGCD{0%,85%{color:inherit;background:transparent}86%,99%{color:#142E24;background:#D1EB9B}100%{color:inherit;background:transparent}}
+.rA{animation:hA 21s infinite}.rB{animation:hB 21s infinite}.rC{animation:hC 21s infinite}
+.gA{animation:hGA 21s infinite}.gB{animation:hGB 21s infinite}.gCD{animation:hGCD 21s infinite}
+/* fills: '=' marks then digits */
+.slot{position:relative}
+.slot b{position:absolute;inset:0;display:grid;place-items:center;border-radius:10px;opacity:0;transform:scale(.8)}
+@keyframes eqAC{0%,16%{opacity:0;transform:scale(.8)}18%,57%{opacity:1;transform:scale(1)}59%,100%{opacity:0}}
+@keyframes eqBC{0%,30%{opacity:0;transform:scale(.8)}32%,71%{opacity:1;transform:scale(1)}73%,100%{opacity:0}}
+@keyframes wCD{0%,44%{opacity:0;transform:scale(.8)}46%,86%{opacity:1;transform:scale(1)}88%,100%{opacity:0}}
+@keyframes nAC{0%,58%{opacity:0;transform:scale(.8)}60%,99%{opacity:1;transform:scale(1)}100%{opacity:0}}
+@keyframes nBC{0%,72%{opacity:0;transform:scale(.8)}74%,99%{opacity:1;transform:scale(1)}100%{opacity:0}}
+@keyframes nCD{0%,87%{opacity:0;transform:scale(.8)}89%,99%{opacity:1;transform:scale(1)}100%{opacity:0}}
+.mark{background:#FFF7D6;color:#8A6A00;font-size:12px}
+.digit{background:#fff;color:#142E24;border:1.5px solid #307449}
+.eqAC{animation:eqAC 21s infinite}.eqBC{animation:eqBC 21s infinite}.wCD{animation:wCD 21s infinite}
+.nAC{animation:nAC 21s infinite}.nBC{animation:nBC 21s infinite}.nCD{animation:nCD 21s infinite}
+.tools{display:flex;gap:8px}.tool{width:62px;height:62px;border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#174B36;gap:4px;box-shadow:0 2px 0 #D3E2CE}
+.tool.ck{background:#D1EB9B;box-shadow:0 2px 0 #9DBD63}
+.pill{position:absolute;padding:5px 10px;border-radius:999px;background:#fff;color:#174B36;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+</style></head><body>
+<h2>How to play v2: puan yok, gerçek bir çözüm demosu var</h2>
+<p class="subtitle">5 kart. Puan anlatımı kaldırıldı. Tabloda G/B/M ve gol sütunları öne çıkıyor. <b>4. kart canlı bir demo</b>: aynı mini bulmacayı 7 adımda, kendi kendine çözüyor. Önce tablodaki bir bilgiden yola çıkıyor, sonra diğer skorları hesaba katıyor. Demo ~21 sn sürüyor ve döngüde. Uygulamada GIF/video değil, gerçek bileşenlerle Reanimated animasyonu olacak: keskin, hafif ve dokunulabilir. ⏸/↻ ve "Previous/Next step" ile adım adım da izlenebilir. Azaltılmış harekette otomatik oynatma yok, kullanıcı adımları kendisi ilerletir.</p>
+<div class="phones">
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">1 OF 5</span><span class="x">✕</span></div>
+ <div class="art">
+  <svg width="240" height="220" viewBox="0 0 240 220"><g stroke="#8FBF8A" stroke-width="3" stroke-dasharray="6 6"><line x1="60" y1="45" x2="180" y2="45"/><line x1="60" y1="45" x2="60" y2="175"/><line x1="60" y1="45" x2="180" y2="175"/><line x1="180" y1="45" x2="180" y2="175"/><line x1="180" y1="45" x2="60" y2="175"/><line x1="60" y1="175" x2="180" y2="175"/></g></svg>
+  <div class="badge" style="left:39px;top:31px">ANT</div><div class="badge" style="left:189px;top:31px">BAY</div>
+  <div class="badge" style="left:39px;top:161px">CEL</div><div class="badge" style="left:189px;top:161px">DOV</div>
+ </div>
+ <div class="body"><h3>Four teams. Six matches.</h3><p>Every team played every other team once. You need to find all six scores.</p></div>
+ <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>1 · Kim kiminle oynadı.</b> Değişmedi; takımlar demodaki takımlar.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">2 OF 5</span><span class="x">✕</span></div>
+ <div class="art"><div class="tbl">
+  <div class="tr th"><span>TEAM</span><span>W</span><span>D</span><span>L</span><span>GF</span><span>GA</span></div>
+  <div class="tr hl"><span>ANT</span><span>2</span><span>1</span><span>0</span><span>6</span><span>2</span></div>
+  <div class="tr"><span>BAY</span><span>1</span><span>1</span><span>1</span><span>3</span><span>2</span></div>
+  <div class="tr"><span>CEL</span><span>0</span><span>2</span><span>1</span><span>2</span><span>3</span></div>
+  <div class="tr"><span>DOV</span><span>1</span><span>0</span><span>2</span><span>2</span><span>6</span></div></div>
+  <div class="pill" style="left:16px;bottom:14px">W won · D drew · L lost · GF scored · GA let in</div>
+ </div>
+ <div class="body"><h3>The final table is your clue.</h3><p>It shows how many games each team won, drew and lost, and how many goals they scored and let in.</p></div>
+ <div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>2 · Tablo = ipucu.</b> Yalnızca W D L GF GA. Sütun kısaltmaları tek satırlık bir sözlükle açıklanıyor; satırlar sırayla beliriyor.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">3 OF 5</span><span class="x">✕</span></div>
+ <div class="art" style="display:flex;flex-direction:column;gap:10px;justify-content:center;background:#F6FAF3">
+  <div class="fx"><span class="t">ANT</span><span class="cell given">2</span>–<span class="cell given">1</span><span class="t">BAY</span></div>
+  <div class="fx"><span class="t">ANT</span><span class="cell empty">?</span>–<span class="cell empty">?</span><span class="t">CEL</span></div>
+  <div class="fx"><span class="t">BAY</span><span class="cell empty">?</span>–<span class="cell empty">?</span><span class="t">CEL</span></div>
+  <div class="fx"><span class="t">CEL</span><span class="cell empty">?</span>–<span class="cell empty">?</span><span class="t">DOV</span></div>
+ </div>
+ <div class="body"><h3>Fill the empty boxes.</h3><p>Some scores are given (dark boxes). Find the rest so the table comes true.</p></div>
+ <div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i></div><div class="cta">Watch how it's solved</div>
+</div><div class="cap"><b>3 · Görev.</b> Oyundaki gerçek hücre görünümü. Buton doğrudan demoya geçiyor.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">4 OF 5 · SOLVING</span><span class="x">✕</span></div>
+ <div class="demo">
+  <div class="dtbl">
+   <div class="tr th"><span>TEAM</span><span>W</span><span>D</span><span>L</span><span>GF</span><span>GA</span></div>
+   <div class="tr rA"><span>ANT</span><span>2</span><span>1</span><span>0</span><span class="gA">6</span><span>2</span></div>
+   <div class="tr rB"><span>BAY</span><span>1</span><span>1</span><span>1</span><span class="gB">3</span><span>2</span></div>
+   <div class="tr rC"><span>CEL</span><span>0</span><span>2</span><span>1</span><span class="gCD">2</span><span>3</span></div>
+   <div class="tr"><span>DOV</span><span>1</span><span>0</span><span>2</span><span class="gCD">2</span><span>6</span></div>
+  </div>
+  <div class="dfix">
+   <div class="fx"><span class="t">ANT</span><span class="cell given">2</span>–<span class="cell given">1</span><span class="t">BAY</span></div>
+   <div class="fx"><span class="t">ANT</span><span class="cell given">3</span>–<span class="cell given">0</span><span class="t">DOV</span></div>
+   <div class="fx"><span class="t">BAY</span><span class="cell given">2</span>–<span class="cell given">0</span><span class="t">DOV</span></div>
+   <div class="fx"><span class="t">ANT</span><span class="cell empty slot">?<b class="mark eqAC">=</b><b class="digit nAC">1</b></span>–<span class="cell empty slot">?<b class="mark eqAC">=</b><b class="digit nAC">1</b></span><span class="t">CEL</span></div>
+   <div class="fx"><span class="t">BAY</span><span class="cell empty slot">?<b class="mark eqBC">=</b><b class="digit nBC">0</b></span>–<span class="cell empty slot">?<b class="mark eqBC">=</b><b class="digit nBC">0</b></span><span class="t">CEL</span></div>
+   <div class="fx"><span class="t">CEL</span><span class="cell empty slot">?<b class="mark wCD">L</b><b class="digit nCD">1</b></span>–<span class="cell empty slot">?<b class="mark wCD">W</b><b class="digit nCD">2</b></span><span class="t">DOV</span></div>
+  </div>
+  <div class="say">
+   <div class="a">CEL never won: 0 wins, 2 draws, 1 loss. Keep that in mind.</div>
+   <div class="b">ANT drew once. They beat BAY and DOV, so the draw must be against CEL.</div>
+   <div class="c">BAY drew once too. They lost to ANT and beat DOV, so BAY–CEL is a draw.</div>
+   <div class="d">CEL's 2 draws are used up. Their 1 loss must be against DOV.</div>
+   <div class="e">ANT scored 6. 2 + 3 = 5 already, so ANT scored 1 against CEL: 1–1.</div>
+   <div class="f">BAY scored 3. 1 + 2 = 3 already, so BAY scored 0 against CEL: 0–0.</div>
+   <div class="g">CEL scored 2: 1 + 0 + 1. DOV scored 2: 0 + 0 + 2. So CEL 1–2 DOV. Solved!</div>
+  </div>
+  <div class="bar"><i></i></div>
+  <div class="ctrl"><span>‹ Previous step</span><span>⏸  ↻</span><span>Next step ›</span></div>
+ </div>
+ <div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>4 · Canlı çözüm (asıl kart).</b> Aynı bulmaca 7 adımda çözülüyor. İlgili tablo satırı ya da gol sayısı yanıyor, alttaki cümle nedenini anlatıyor. Önce sonuç işaretleri beliriyor (= beraberlik, W/L kazanan/kaybeden), sonra goller hesaplanıp rakamlar yerine oturuyor. Bu mockup CSS ile döngüde oynuyor; uygulamada her adım dokunuşla da ilerletilebilecek.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">5 OF 5</span><span class="x">✕</span></div>
+ <div class="art"><div class="tools">
+  <div class="tool">✎<span>NOTES</span></div><div class="tool">💡<span>HINT</span></div><div class="tool ck">✓<span>CHECK</span></div></div>
+  <div class="pill" style="left:18px;bottom:20px">Not sure? Note 2 or 3 in a box.</div>
+ </div>
+ <div class="body"><h3>Your turn.</h3><p>Write small notes when you're unsure. Stuck? A hint opens one box. Press Check when every box is full.</p></div>
+ <div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i></div><div class="cta lime">Try a practice puzzle</div>
+</div><div class="cap"><b>5 · Sıra sende.</b> Araçlar ve Beginner 1'e geçiş. Uygulamada emoji değil kendi ikonlarımız.</div></div>
+
+</div></body></html>

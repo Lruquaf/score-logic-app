@@ -1,0 +1,114 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How to play v1</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+body{margin:0;padding:24px;background:#f4f4f1;font-family:system-ui,sans-serif;color:#222}
+h2{margin:0 0 4px}.subtitle{color:#666;margin:0 0 8px;max-width:1100px}
+.phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+.pcol{display:flex;flex-direction:column;gap:10px;align-items:center}
+.phone{width:300px;height:620px;border-radius:34px;overflow:hidden;position:relative;font-family:Figtree,system-ui,sans-serif;box-shadow:0 0 0 8px #1b1f1c,0 18px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;background:#EEF4EA;color:#142E24}
+.phone *{box-sizing:border-box}
+.cap{max-width:300px;font-size:13px;line-height:1.45;color:#777}
+.top{display:flex;justify-content:space-between;align-items:center;padding:16px 16px 4px}
+.x{width:34px;height:34px;border-radius:11px;background:#fff;display:grid;place-items:center;font-weight:800;box-shadow:0 1px 2px rgba(20,46,36,.12)}
+.step{font-size:11px;font-weight:800;letter-spacing:.1em;color:#58675D}
+.art{margin:8px 14px 0;height:270px;border-radius:22px;background:linear-gradient(180deg,#1C543D,#123A2A);position:relative;overflow:hidden;display:grid;place-items:center}
+.body{padding:16px 20px 0}
+.body h3{margin:0 0 8px;font-size:23px;font-weight:800;line-height:1.15}
+.body p{margin:0;font-size:15px;line-height:1.45;color:#3B4A41}
+.dots{display:flex;gap:6px;justify-content:center;margin:auto 0 12px}
+.dots i{width:7px;height:7px;border-radius:4px;background:#C9DBC3}.dots i.on{width:20px;background:#307449}
+.cta{margin:0 14px 18px;height:50px;border-radius:16px;background:#174B36;color:#fff;display:grid;place-items:center;font-weight:800;font-size:16px;box-shadow:0 3px 0 #0B2419}
+.cta.lime{background:#D1EB9B;color:#174B36;box-shadow:0 3px 0 #9DBD63}
+/* art pieces */
+.badge{width:58px;height:58px;border-radius:18px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#174B36;background:#D1EB9B;position:absolute;box-shadow:0 3px 0 #9DBD63}
+.cell{width:40px;height:46px;border-radius:11px;display:grid;place-items:center;font-size:21px;font-weight:800;border-bottom:4px solid}
+.given{background:#D1EB9B;color:#174B36;border-color:#9DBD63}
+.empty{background:#F4FBEF;color:#9AB394;border:2px dashed #8FBF8A;border-bottom-width:4px;border-bottom-style:solid}
+.typed{background:#fff;color:#142E24;border:1.5px solid #B9CDB4;border-bottom-width:4px}
+.row{display:flex;align-items:center;gap:6px;color:#E6F5DF;font-weight:700;font-size:14px}
+.tbl{background:#F6FAF3;border-radius:14px;padding:8px 10px;width:230px;color:#142E24;font-size:13px}
+.tr{display:grid;grid-template-columns:1.6fr repeat(4,1fr);align-items:center;height:30px;text-align:center;font-weight:600}
+.tr span:first-child{text-align:left;font-weight:800}
+.th{color:#58675D;font-size:10px;font-weight:800;letter-spacing:.06em;height:20px}
+.hl{background:#D1EB9B;border-radius:8px}
+.pill{position:absolute;padding:5px 10px;border-radius:999px;background:#fff;color:#174B36;font-size:12px;font-weight:800;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.arrow{position:absolute;color:#D1EB9B;font-size:22px;font-weight:800}
+.pts{display:flex;gap:10px}
+.pt{width:74px;border-radius:14px;background:#F6FAF3;padding:8px 6px;text-align:center;color:#142E24}
+.pt b{display:block;font-size:26px}.pt small{font-size:11px;font-weight:700;color:#58675D}
+.tools{display:flex;gap:8px}.tool{width:62px;height:62px;border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#174B36;gap:4px;box-shadow:0 2px 0 #D3E2CE}
+.tool.ck{background:#D1EB9B;box-shadow:0 2px 0 #9DBD63}
+</style></head><body>
+<h2>How to play v1: 6 kartlık resimli anlatım</h2>
+<p class="subtitle">Her kart tek bir fikir anlatıyor: büyük bir çizim, kısa bir başlık, bir iki cümle. Sağa kaydırarak ya da "Next" ile ilerleniyor. Son kartta "Try a practice puzzle" ile Beginner 1 açılıyor. Animasyonlar kısa ve yumuşak; azaltılmış harekette yalnızca geçiş var. Help sayfasından ve ilk açılışta bir kez gösterilir.</p>
+<div class="phones">
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">1 OF 6</span><span class="x">✕</span></div>
+ <div class="art">
+  <svg width="240" height="230" viewBox="0 0 240 230"><g stroke="#8FBF8A" stroke-width="3" stroke-dasharray="6 6"><line x1="60" y1="50" x2="180" y2="50"/><line x1="60" y1="50" x2="60" y2="180"/><line x1="60" y1="50" x2="180" y2="180"/><line x1="180" y1="50" x2="180" y2="180"/><line x1="180" y1="50" x2="60" y2="180"/><line x1="60" y1="180" x2="180" y2="180"/></g></svg>
+  <div class="badge" style="left:39px;top:26px">RED</div><div class="badge" style="left:179px;top:26px">BLU</div>
+  <div class="badge" style="left:39px;top:186px">YEL</div><div class="badge" style="left:179px;top:186px">GRN</div>
+ </div>
+ <div class="body"><h3>Four teams. Six matches.</h3><p>Every team played every other team once.</p></div>
+ <div class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>1 · Kim kiminle oynadı.</b> 4 renkli takım rozeti, aralarında 6 kesik çizgi. Çizgiler sırayla çiziliyor.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">2 OF 6</span><span class="x">✕</span></div>
+ <div class="art"><div class="pts">
+  <div class="pt"><b>3</b><small>WIN</small></div><div class="pt"><b>1</b><small>DRAW</small></div><div class="pt"><b>0</b><small>LOSS</small></div></div>
+  <div class="pill" style="left:22px;bottom:22px">2 – 1 → winner gets 3</div>
+ </div>
+ <div class="body"><h3>Winning gives 3 points.</h3><p>A draw gives each team 1. Losing gives 0.</p></div>
+ <div class="dots"><i></i><i class="on"></i><i></i><i></i><i></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>2 · Puan kuralı.</b> Üç büyük kart: 3 / 1 / 0. Altta tek bir örnek skor.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">3 OF 6</span><span class="x">✕</span></div>
+ <div class="art"><div class="tbl">
+  <div class="tr th"><span>TEAM</span><span>W</span><span>D</span><span>L</span><span>PTS</span></div>
+  <div class="tr hl"><span>RED</span><span>2</span><span>1</span><span>0</span><span>7</span></div>
+  <div class="tr"><span>BLU</span><span>1</span><span>1</span><span>1</span><span>4</span></div>
+  <div class="tr"><span>YEL</span><span>1</span><span>0</span><span>2</span><span>3</span></div>
+  <div class="tr"><span>GRN</span><span>0</span><span>2</span><span>1</span><span>2</span></div></div>
+  <div class="pill" style="right:16px;top:16px">This is the end</div>
+ </div>
+ <div class="body"><h3>You see the final table.</h3><p>It shows how the story ended. Red won twice and drew once.</p></div>
+ <div class="dots"><i></i><i></i><i class="on"></i><i></i><i></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>3 · Son tablo.</b> Sade bir tablo, bir satır vurgulu. "Hikâyenin sonu" fikri.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">4 OF 6</span><span class="x">✕</span></div>
+ <div class="art" style="display:flex;flex-direction:column;gap:14px;justify-content:center">
+  <div class="row">RED <span class="cell given">2</span>–<span class="cell given">1</span> BLU</div>
+  <div class="row">RED <span class="cell empty">?</span>–<span class="cell empty">?</span> YEL</div>
+  <div class="row">BLU <span class="cell typed">1</span>–<span class="cell empty">?</span> GRN</div>
+ </div>
+ <div class="body"><h3>Find the missing scores.</h3><p>Some scores are given. Fill the empty boxes so the table comes true.</p></div>
+ <div class="dots"><i></i><i></i><i></i><i class="on"></i><i></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>4 · Görev.</b> Oyundaki gerçek hücreler: verilen (lime), boş (kesikli ?), girilen (beyaz). Boş kutular hafifçe nabız atıyor.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">5 OF 6</span><span class="x">✕</span></div>
+ <div class="art">
+  <div class="row" style="position:absolute;top:54px">RED <span class="cell typed">1</span>–<span class="cell typed">0</span> YEL</div>
+  <div class="arrow" style="left:72px;top:120px">↓</div><div class="arrow" style="left:150px;top:120px">↓</div>
+  <div class="tbl" style="position:absolute;bottom:26px;width:210px"><div class="tr th" style="grid-template-columns:1.6fr 1fr 1fr 1fr"><span>TEAM</span><span>GF</span><span>GA</span><span>PTS</span></div>
+   <div class="tr hl" style="grid-template-columns:1.6fr 1fr 1fr 1fr"><span>RED</span><span>+1</span><span>+0</span><span>+3</span></div></div>
+ </div>
+ <div class="body"><h3>Every goal counts.</h3><p>Goals you score (GF) and let in (GA) must add up to the table. Use them as clues.</p></div>
+ <div class="dots"><i></i><i></i><i></i><i></i><i class="on"></i><i></i></div><div class="cta">Next</div>
+</div><div class="cap"><b>5 · İpucu mantığı.</b> Bir skor girilince tablodaki GF/GA/PTS'nin nasıl değiştiğini oklarla gösterir.</div></div>
+
+<div class="pcol"><div class="phone">
+ <div class="top"><span class="step">6 OF 6</span><span class="x">✕</span></div>
+ <div class="art"><div class="tools">
+  <div class="tool">✎<span>NOTES</span></div><div class="tool">💡<span>HINT</span></div><div class="tool ck">✓<span>CHECK</span></div></div>
+  <div class="pill" style="left:18px;bottom:20px">Stuck? A hint opens one box.</div>
+ </div>
+ <div class="body"><h3>Check when you're done.</h3><p>Not sure? Write small notes. Stuck? Take a hint. Then press Check.</p></div>
+ <div class="dots"><i></i><i></i><i></i><i></i><i></i><i class="on"></i></div><div class="cta lime">Try a practice puzzle</div>
+</div><div class="cap"><b>6 · Araçlar.</b> Notes, Hint, Check. Uygulamada emoji yerine kendi ikon setimiz kullanılır. Son buton Beginner 1'i açar.</div></div>
+
+</div></body></html>
