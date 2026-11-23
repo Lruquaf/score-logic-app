@@ -2,7 +2,9 @@ import { recoverNativeDeletion } from '@/lib/auth/native/deletion'
 import { NextRequest } from 'next/server'
 
 import { readBoundedJson } from '@/lib/api/body'
-import { adaptLegacyResponse, v1Caught, v1Error, v1Success } from '@/lib/api/v1'
+import {
+  ACTIVE_TIMING_CONTRACT, adaptLegacyResponse, supportsActiveTiming, v1Caught, v1Error, v1Success, withClientContract
+} from '@/lib/api/v1'
 import { ANON_COOKIE, getOptionalRequestUser } from '@/lib/auth/anonymous'
 import { requireNativeRequest } from '@/lib/auth/native/request'
 import {
@@ -23,6 +25,7 @@ import { PUT as progress } from '@/lib/services/puzzle-handlers/progress'
 import { POST as hint } from '@/lib/services/puzzle-handlers/hint'
 import { POST as submit } from '@/lib/services/puzzle-handlers/submit'
 import { POST as reveal } from '@/lib/services/puzzle-handlers/answer'
+import { pause, resume } from '@/lib/services/puzzle-handlers/timing'
 
 export async function nativeAuthAction(request: NextRequest, action: string) {
   try {
@@ -45,11 +48,20 @@ export async function nativeAuthAction(request: NextRequest, action: string) {
   } catch (error) { return v1Caught(error, `Native auth ${action}`) }
 }
 
-export async function nativePuzzleCommand(request: NextRequest, rawPuzzleId: string) {
+export function nativePuzzleCommand(request: NextRequest, rawPuzzleId: string) {
+  return withClientContract(request, () => runPuzzleCommand(request, rawPuzzleId))
+}
+async function runPuzzleCommand(request: NextRequest, rawPuzzleId: string) {
   try {
     const principal = await requireNativeRequest(request)
     const puzzleId = puzzleIdSchema.parse(rawPuzzleId)
     const command = puzzleCommandSchema.parse(await readBoundedJson(request, 65_536))
+    if ((command.type === 'resume' || command.type === 'pause') && !supportsActiveTiming(request)) {
+      // Only clients that can parse ACTIVE attempts may opt an attempt into it.
+      return v1Error(400, 'BAD_REQUEST', `This command requires X-ScoreLogic-Contract: ${ACTIVE_TIMING_CONTRACT} or newer.`, {
+        reason: 'CONTRACT_VERSION_REQUIRED', requiredContract: ACTIVE_TIMING_CONTRACT
+      })
+    }
     if (command.type === 'hint' && command.payload.requestId && command.payload.requestId !== command.commandId) {
       return v1Error(400, 'BAD_REQUEST', 'The hint request id must match its command id.')
     }
@@ -67,7 +79,7 @@ export async function nativePuzzleCommand(request: NextRequest, rawPuzzleId: str
         method: command.type === 'progress' ? 'PUT' : 'POST', headers,
         body: JSON.stringify(payload)
       })
-      const handlers = { attempt, progress, hint, submit, reveal }
+      const handlers = { attempt, progress, hint, submit, reveal, resume, pause }
       const response = await handlers[command.type](adaptedRequest, { params: Promise.resolve({ id: puzzleId }) })
       // A concurrent retry can encounter the terminal-state precheck after the
       // first transaction committed. Its durable receipt still takes priority.
@@ -78,7 +90,10 @@ export async function nativePuzzleCommand(request: NextRequest, rawPuzzleId: str
   } catch (error) { return v1Caught(error, 'Native puzzle command') }
 }
 
-export async function nativeCommandReceipt(request: NextRequest, rawPuzzleId: string, rawCommandId: string) {
+export function nativeCommandReceipt(request: NextRequest, rawPuzzleId: string, rawCommandId: string) {
+  return withClientContract(request, () => readCommandReceipt(request, rawPuzzleId, rawCommandId))
+}
+async function readCommandReceipt(request: NextRequest, rawPuzzleId: string, rawCommandId: string) {
   try {
     const principal = await requireNativeRequest(request)
     const puzzleId = puzzleIdSchema.parse(rawPuzzleId)

@@ -4,8 +4,9 @@ import {
   apiErrorEnvelopeSchema, apiMetaSchema, businessDateSchema, deleteAccountRequestSchema,
   nativeGuestRequestSchema, nativeLoginRequestSchema, nativeRegisterRequestSchema,
   nativeSessionResponseSchema, puzzleCommandSchema, puzzleCommandResponseSchema,
-  puzzlePublicSchema, puzzleResponseSchema
+  puzzleAttemptSummarySchema, puzzlePublicSchema, puzzleResponseSchema
 } from '@/packages/contracts/src'
+import { legacyAttemptSummarySchema, legacyCommandResultSchema } from './legacy-contract-1.2'
 import { sampleDailyPuzzlePrivate, sampleDailyPuzzlePublic, sampleProgressEnvelope, sampleProgressState } from '@/lib/fixtures/samplePuzzle'
 
 const commandId = '00000000-0000-4000-8000-000000000001'
@@ -79,5 +80,42 @@ describe('public mobile contracts', () => {
       expect(imports.every((specifier) => specifier === 'zod' || /^\.\/[\w-]+$/.test(specifier)), name).toBe(true)
       expect(source, name).not.toMatch(/@prisma|@\/|process\.env|server-only/)
     }
+  })
+
+  describe('active play time (contract 1.3, additive)', () => {
+    const attempt = {
+      id: commandId, kind: 'STANDARD', status: 'ACTIVE', startedAt: '2026-11-13T10:00:00.000Z', completedAt: null,
+      elapsedTimeSec: 90, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: 0
+    }
+    const running = { ...attempt, timingMode: 'ACTIVE', activeSince: '2026-11-13T10:58:00.000Z' }
+
+    it('parses attempts with and without the timing fields, including a paused segment', () => {
+      expect(puzzleAttemptSummarySchema.parse(attempt)).toEqual(attempt)
+      expect(puzzleAttemptSummarySchema.parse(running)).toEqual(running)
+      expect(puzzleAttemptSummarySchema.parse({ ...running, activeSince: null }).activeSince).toBeNull()
+      expect(puzzleAttemptSummarySchema.parse({ ...attempt, timingMode: 'WALL' }).timingMode).toBe('WALL')
+    })
+
+    it('rejects an unknown timing mode or a malformed segment start', () => {
+      expect(puzzleAttemptSummarySchema.safeParse({ ...running, timingMode: 'PAUSED' }).success).toBe(false)
+      expect(puzzleAttemptSummarySchema.safeParse({ ...running, activeSince: 'yesterday' }).success).toBe(false)
+    })
+
+    it('keeps the 1.2 strict schema of installed apps: old shape parses, timing fields do not', () => {
+      expect(legacyAttemptSummarySchema.safeParse(attempt).success).toBe(true)
+      expect(legacyAttemptSummarySchema.safeParse(running).success).toBe(false)
+    })
+
+    it('validates resume/pause commands and their result envelope', () => {
+      for (const type of ['resume', 'pause'] as const) {
+        expect(puzzleCommandSchema.safeParse({ type, commandId, baseRevision: 4, payload: { attemptId: commandId } }).success).toBe(true)
+        expect(puzzleCommandSchema.safeParse({ type, commandId, baseRevision: 4, payload: { attemptId: commandId, elapsedTimeSec: 1 } }).success).toBe(false)
+      }
+      const result = { commandId, revision: 4, result: { attempt: running, progress: { ...sampleProgressEnvelope, revision: 4, currentAttempt: running } } }
+      expect(puzzleCommandResponseSchema.safeParse({ data: result, meta }).success).toBe(true)
+      expect(legacyCommandResultSchema.safeParse(result).success).toBe(false)
+      const stripped = { ...result, result: { attempt, progress: { ...result.result.progress, currentAttempt: attempt } } }
+      expect(legacyCommandResultSchema.safeParse(stripped).success).toBe(true)
+    })
   })
 })

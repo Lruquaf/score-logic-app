@@ -317,6 +317,10 @@ model PuzzleAttempt {
   lastEventAt      DateTime      @default(now())
   completedAt      DateTime?
   elapsedTimeSec   Int           @default(0)
+  // WALL: official time runs from startedAt. ACTIVE: elapsedTimeSec holds the
+  // banked active seconds; activeSince marks a running segment (null = paused).
+  timingMode       AttemptTimingMode @default(WALL)
+  activeSince      DateTime?
   hintsUsed        Int           @default(0)
   hintTypes        String[]      @default([])
   answerRevealedAt DateTime?
@@ -533,6 +537,11 @@ enum PuzzleStatus {
 enum AttemptKind {
   STANDARD
   REPLAY
+}
+
+enum AttemptTimingMode {
+  WALL
+  ACTIVE
 }
 
 enum AttemptStatus {

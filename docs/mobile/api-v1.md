@@ -70,13 +70,25 @@ Progress `revision` içerir; legacy DTO/fixture'da eksikse runtime şeması `0` 
 }
 ```
 
-`type`: `attempt|progress|hint|submit|reveal`. `puzzleCommandSchema` işlem tipine göre payload'ı doğrular. Payload'lar mevcut web request sözleşmesine karşılık gelir:
+`type`: `attempt|progress|hint|submit|reveal|resume|pause`. `puzzleCommandSchema` işlem tipine göre payload'ı doğrular. Payload'lar mevcut web request sözleşmesine karşılık gelir:
 
 - `attempt`: `{kind:STANDARD|REPLAY,forceNew?}`.
 - `progress`: `{attemptId,progress}`; progress puzzle kimliği, skor/not snapshot'ı ve süre alanlarını taşır.
 - `hint`: `{attemptId,hintType:reveal,expectedHintCount,currentInputs,...}`. `requestId` verilirse commandId ile aynı olmalıdır; route aynı kimliği hint motoruna bağlar.
 - `submit`: `{attemptId,inputs,timeTakenSec,...}`. Idempotency anahtarı commandId'dir.
 - `reveal`: `{attemptId,currentInputs?,elapsedTimeSec?,...}`.
+- `resume`: `{attemptId}`. Oyun ekranı açıldığında ve açık kaldıkça yaklaşık 60 saniyede bir (heartbeat) gönderilir. `WALL` attempt'i `ACTIVE` moda geçirir ve o ana kadarki duvar saati süresini `elapsedTimeSec`'e aktarır; duraklatılmış `ACTIVE` attempt'i sunucu saatiyle yeniden başlatır; çalışan attempt'te çalışan bölümü (5 dakikalık sınırla) aktarıp yeniden başlatır.
+- `pause`: `{attemptId}`. Oyun ekranından çıkınca/arka plana geçince gönderilir. Çalışan bölümü aktarır ve `activeSince=null` yapar. Duraklatılmış veya `WALL` attempt'te hiçbir alan yazmaz (`lastEventAt` dahil); yine de receipt'li ve idempotent'tir.
+
+Client sıralaması: `pause` göndermeden önce outbox'taki bekleyen hamleleri (progress/hint/submit/reveal) gönderip boşaltın; ön plana dönüşte kuyruktaki hamlelerden **önce** `resume` gönderin. Duraklatılmış attempt'e geç ulaşan veya çevrimdışı kuyruktan sonradan gelen bir hamle, son etkinlikten bu yana geçen süreyi en çok 300 saniye ekleyebilir.
+
+`resume`/`pause` yalnız `X-ScoreLogic-Contract: 1.3` (veya daha yeni) header'ı ile kabul edilir; header yoksa veya daha eskiyse `400 BAD_REQUEST`, `details = {reason:"CONTRACT_VERSION_REQUIRED", requiredContract:"1.3"}` döner ve attempt değişmez. Bu komutlar hiçbir süre değeri kabul etmez (strict payload); resmi süre yalnız sunucu saatidir. Bitmiş attempt'te `409 CONFLICT`, `details.reason = ATTEMPT_TERMINAL` döner. Bu iki komut board'u değiştirmediği için `baseRevision` zorunlu alan olarak gönderilir ama **kontrol edilmez ve revision'ı tüketmez**; `data.revision` mevcut revision'dır. Böylece uçuştaki autosave veya başka cihazın heartbeat'i sonraki board kaydını `409 REVISION_CONFLICT`'e düşürmez. Command UUID idempotency'si diğer komutlarla aynıdır: aynı UUID aynı receipt'i döner ve süre iki kez aktarılmaz. Rate limit attempt kuralıyla paylaşılır (native kullanıcı başına dakikada 60). Diğer komutlar (`progress`, `hint`, `submit`, `reveal`) `ACTIVE` attempt'te etkinlik sayılır; çözüm/Reveal çalışan bölümü aktarıp süreyi sabitler. Duraklatılmış attempt'i yalnız `resume` başlatır; duraklatılmış attempt'teki her hamle son etkinlikten bu yana geçen süreyi en çok 5 dakika ekler. Kesirli saniyeler çalışan bölümde taşınır.
+
+Attempt özeti (`attempt`, `progress.currentAttempt|firstAttempt|bestAttempt`) `ACTIVE` modundaki attempt'lerde ek olarak `timingMode:"ACTIVE"` ve `activeSince` (ISO veya `null`) taşır; `WALL` attempt'lerde bu alanlar yoktur. `elapsedTimeSec`, yanıtın `meta.serverTime` anındaki sunucu değeridir; `activeSince` doluysa bölüm çalışıyordur ve client yalnız gösterim için yerel olarak ilerletebilir. 5 dakikalık sınır dolmuş bölüm `activeSince:null` olarak raporlanır. Alanlar public şemada optional'dır.
+
+**Contract capability header.** Kurulu 1.2 native sürümler attempt özetini strict parse eder. Aynı hesapta başka bir (yeni) cihaz attempt'i `ACTIVE` yapmış olabileceği için sunucu, istek `X-ScoreLogic-Contract: 1.3` veya daha yeni bir değer taşımadıkça bütün v1 yanıtlarından (`GET` puzzle/daily/campaign/user okumaları, command sonucu, aynı UUID replay'i, `GET .../commands/{commandId}` receipt'i ve 409 conflict `details.progress`) `timingMode`/`activeSince` alanlarını çıkarır. Bu ayıklama okuma/serileştirme anında yapılır; saklanan receipt tam biçimini korur. Eski client yine doğru sunucu `elapsedTimeSec` değerini alır (WALL biçimli attempt). Header'ı yalnız `ACTIVE` attempt'leri parse edebilen client gönderir.
+
+Rollout notu: 1.3 client'ın `ACTIVE` yaptığı bir attempt'i aynı hesaptaki 1.2 client okuduğunda WALL biçimli bir attempt görür ve kendi yerel sayacını duvar saatine göre ilerletebilir; bu yüzden ekranda resmi sunucu süresinden farklı bir değer gösterebilir. Bu yalnız gösterimdir: resmi süre her zaman sunucudaki `elapsedTimeSec` değeridir ve 1.2 client'ın hamleleri bunu değiştirmez.
 
 Tam alanlar ve varsayılanlar [commands.ts](../../packages/contracts/src/commands.ts) içinde tanımlıdır. Wire skor aralığı legacy uyumu için 0–20, mevcut oyuncu editörü 0–19'dur. Boş skor `null` ile taşınır; sıfırla aynı değildir. Maç notu en çok 180, home/away notu en çok 120 karakterdir. Sürede 120 dakika sınırı yoktur; kapasite üst sınırı 2.147.483.647 saniyedir, resmi süre sunucuda hesaplanır.
 
@@ -113,7 +125,7 @@ Aynı UUID + secret ile aynı endpoint’e yeniden POST, session artık iptal ol
 
 Belirsiz yanıt yeni UUID ile tekrar edilmez veya otomatik guest yaratılarak gizlenmez. Başarıdan sonra cihazda owner ve birleşmiş eski guest owner’larının cache/draft/outbox/archive verisi temizlenir; ilgisiz hesaplar korunur. Local cleanup yarıda kalırsa SecureStore’daki onay ve owner listesiyle yeniden başlatılır. “Start a new guest” ayrı, açık bir kullanıcı eylemidir.
 
-Backend rollout: `20261114000000_native_deletion_receipts` dahil 22 migration uygulanmalıdır. Public contract paket sürümü 1.2.0, API wire sürümü v1’dir. Bu rapordaki migration yalnız yerel test veritabanlarına uygulandı.
+Backend rollout: `20261123000000_attempt_active_timing` dahil 23 migration uygulanmalıdır. Public contract paket sürümü bu backend dalında bilerek **1.2.0** kalır (additive `resume`/`pause` ve optional attempt timing alanlarıyla); sürümü burada artırmak `apps/mobile/package-lock.json` ile uyumsuzluk yaratır. **1.3.0** artışı, native client bu özelliği benimsediğinde redesign dalında lockfile ile birlikte yapılır. `X-ScoreLogic-Contract: 1.3` header'ı bu benimseme sözleşmesini adlandırır. API wire sürümü v1’dir. Deletion receipt migration'ı yalnız yerel test veritabanlarına uygulandı; `20261123000000_attempt_active_timing` henüz hiçbir veritabanına uygulanmadı.
 
 
 ## Sınırlar ve doğrulama

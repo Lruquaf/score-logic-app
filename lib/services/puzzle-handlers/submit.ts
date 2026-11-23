@@ -7,8 +7,9 @@ import { errorResponse, jsonResponse, withResponseCookie } from '@/lib/api/http'
 import { ensureRequestUser } from '@/lib/auth/anonymous'
 import {
   appendAttemptEvent,
+  attemptActivityTiming,
+  attemptFinishTiming,
   AttemptUnavailableError,
-  authoritativeElapsedTimeSec,
   getOwnedAttempt,
   mapAttemptProgressState
 } from '@/lib/db/queries/attempts'
@@ -161,7 +162,9 @@ async function handle(
       }
       const previous = mapAttemptProgressState(attempt)
       const now = new Date()
-      const elapsedTimeSec = authoritativeElapsedTimeSec(attempt, now)
+      // A solve closes the active segment; a wrong answer is board activity.
+      const timing = isCorrect ? attemptFinishTiming(attempt, now) : attemptActivityTiming(attempt, now)
+      const elapsedTimeSec = timing.elapsedTimeSec
       const hintTypes = attempt.hintTypes.filter(
         (type): type is 'reveal' => type === 'reveal'
       )
@@ -189,7 +192,7 @@ async function handle(
         data: {
           status: isCorrect ? AttemptStatus.SOLVED : AttemptStatus.ACTIVE,
           completedAt: isCorrect ? now : null,
-          elapsedTimeSec,
+          ...timing,
           submissionCount: nextSubmissionCount,
           lastEventAt: now,
           currentState: currentState as unknown as Prisma.InputJsonValue
