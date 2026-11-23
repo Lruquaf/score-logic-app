@@ -524,9 +524,11 @@ export class PuzzleController {
   async flushBeforeAccountChange(owner = this.state.identity?.id) {
     await this.writes
     if (!owner) return
-    while (this.operation && backgroundCommand(this.operationType) && this.settled) await this.settled
+    await this.settleBackground()
     if (this.operation) throw new Error('Wait for the current operation before changing accounts.')
     if (this.state.identity?.id === owner) await this.pauseTiming() // Flushes this board, then pauses its active time.
+    // Best effort: a pause that failed transiently must not hold the owner change (the server caps the segment).
+    if (!this.operation && this.storedTiming?.pending.owner === owner) await this.dropStoredTiming()
     const original = this.target
     const hadBoard = Boolean(this.state.data)
     const pending = await this.store.commands(owner)
@@ -544,6 +546,11 @@ export class PuzzleController {
   lockEdits(locked: boolean) { this.editsLocked = locked }
   clearFailure() { this.publish({ failure: null, error: null }) }
   hasOperation() { return this.operation }
+  /** Waits out a running pause and any in-flight background command (autosave, resume/pause); an official one keeps running. */
+  async settleBackground() {
+    if (this.pausing) await this.pausing
+    while (this.operation && backgroundCommand(this.operationType) && this.settled) await this.settled
+  }
   setOnline(online: boolean) {
     this.online = online
     if (!online) { this.freezeClock(); this.resumedAttempt = null } // The server stops counting; reconnecting resumes.

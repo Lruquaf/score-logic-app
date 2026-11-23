@@ -124,6 +124,7 @@ export class MobileRuntime {
     } finally { this.changing = false; this.controller.lockEdits(false); this.publish({ transition: false }) }
   }
   async startNewGuest() {
+    if (!this.changing) await this.controller.settleBackground() // A background save or pause finishes first; it never refuses the change.
     if (this.changing || this.controller.hasOperation()) throw new Error('Wait for the current operation before changing sessions.')
     this.changing = true
     this.publish({ transition: true, message: null })
@@ -148,6 +149,7 @@ export class MobileRuntime {
     this.publish({ phase: 'deleted', identity: null, issue: null, message: null, resume: null, ownerEpoch: this.state.ownerEpoch + 1 })
   }
   async deleteAccount(password?: string) {
+    if (!this.changing) await this.controller.settleBackground()
     if (this.changing || this.controller.hasOperation()) throw new Error('Wait for the active operation before deleting data.')
     this.changing = true; this.controller.lockEdits(true); this.publish({ transition: true })
     try {

@@ -268,6 +268,36 @@ test('an account change flushes the board, then pauses before the owner switches
   } finally { h.controller.dispose() }
 })
 
+test('a pause that fails transiently never blocks an account change', async () => {
+  const h = await harness()
+  try {
+    await h.open()
+    h.server.failNext = 'pause'
+    h.controller.lockEdits(true)
+    assert.deepEqual(await h.controller.flushBeforeAccountChange('guest-one'), { commandsSettled: true, draftsSynced: true })
+    assert.deepEqual(h.types(), ['resume', 'pause'])
+    assert.deepEqual(await h.database.commands('guest-one'), [], 'the failed pause is dropped, not left for the next owner check')
+  } finally { h.controller.dispose() }
+})
+
+test('session changes wait for an in-flight timing command instead of refusing', async () => {
+  const h = await harness()
+  try {
+    const held = h.hold()
+    const leave = h.lifecycle.focus('daily')
+    await held.arrived
+    assert.equal(h.controller.hasOperation(), true)
+    let settled = false
+    const waiting = h.controller.settleBackground().then(() => { settled = true })
+    await settle()
+    assert.equal(settled, false)
+    held.release()
+    await waiting
+    assert.equal(h.controller.hasOperation(), false)
+    leave(); await h.idle()
+  } finally { h.controller.dispose() }
+})
+
 test('ACTIVE clock: a running segment counts from the server value, a paused one is static, WALL is unchanged', () => {
   const current = puzzle(), state = progress(current), snapshot = emptySnapshot(current)
   const serverTime = '2026-11-23T10:00:00.400Z'
