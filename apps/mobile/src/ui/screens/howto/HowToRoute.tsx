@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react'
+import { useIsFocused } from '@react-navigation/native'
 import { campaignResponseSchema } from '@scorelogic/contracts'
 import { levelState, type CatalogItem, type SavedProgress } from '../../../core/game-view.ts'
 import { markTutorialSeen } from '../../../core/tutorial.ts'
@@ -17,11 +18,13 @@ export function practiceTarget(catalog: { puzzles: CatalogItem[]; progress: Save
 
 /** The How to play route: any way of leaving it (close, practice, back gesture) marks it seen for this player. */
 export function HowToRoute({ services, card, onClose, onPractice }: { services: Services; card?: number; onClose: () => void; onPractice: (target: PracticeTarget) => void }) {
+  // A route pushed on top (e.g. a deep link opening Game) stops the demo's autoplay and progress bar.
+  const focused = useIsFocused()
   const campaign = usePlayerResource(services, '/puzzles/campaign', campaignResponseSchema.shape.data)
   useEffect(() => {
     const owner = services.runtime.getSnapshot().identity?.id
     // A failed write only means the tutorial may show once more; it must never block the app.
     return () => { if (owner) void markTutorialSeen(services.runtime.store, owner).catch(() => undefined) }
   }, [services])
-  return <HowToScreen initialCard={card} onClose={onClose} onPractice={() => onPractice(practiceTarget(campaign.data))} />
+  return <HowToScreen initialCard={card} focused={focused} onClose={onClose} onPractice={() => onPractice(practiceTarget(campaign.data))} />
 }

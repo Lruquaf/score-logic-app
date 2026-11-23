@@ -1,19 +1,22 @@
 import React from 'react'
 import { AccessibilityInfo, AppState, Platform, StyleSheet } from 'react-native'
 import * as Linking from 'expo-linking'
-import { act, render, screen, userEvent, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { SolvingDemo, STEP_MS, SOLVED_HOLD_MS } from '../../src/ui/screens/howto/SolvingDemo'
 import { practiceTarget } from '../../src/ui/screens/howto/HowToRoute'
+import { HowToScreen } from '../../src/ui/screens/howto/HowToScreen'
 import { demoSteps } from '../../src/ui/screens/howto/demoScript'
 import { tutorialSeen } from '../../src/core/tutorial'
 import { origin } from '../helpers'
 import { openApp } from './support/app-harness'
 
-let reduceMotion = false
+let reduceMotion = false, screenReader = false
+const a11yListeners: Record<string, (value: boolean) => void> = {}
 beforeEach(() => {
-  reduceMotion = false
+  reduceMotion = false; screenReader = false
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockImplementation(async () => reduceMotion)
-  jest.spyOn(AccessibilityInfo, 'addEventListener').mockReturnValue({ remove: jest.fn() })
+  jest.spyOn(AccessibilityInfo, 'isScreenReaderEnabled').mockImplementation(async () => screenReader)
+  jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((name: string, listener: (value: boolean) => void) => { a11yListeners[name] = listener; return { remove: jest.fn() } }) as never)
 })
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); jest.clearAllMocks() })
 
@@ -215,4 +218,62 @@ describe('solving demo', () => {
       expect(style.minHeight).toBeGreaterThanOrEqual(44)
     }
   })
+})
+
+describe('pager without swiping', () => {
+  const noop = () => undefined
+  test('the step label is adjustable: increment and decrement move between cards', async () => {
+    await render(<HowToScreen onClose={noop} onPractice={noop} />)
+    const label = screen.getByTestId('howto-step')
+    expect(label.props.accessibilityRole).toBe('adjustable')
+    expect(label.props.accessibilityActions).toEqual([{ name: 'increment' }, { name: 'decrement' }])
+    await act(async () => { fireEvent(label, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } }) })
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 5')
+    await act(async () => { fireEvent(label, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } }) })
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('2 OF 5')
+    expect(screen.getByTestId('howto-step').props.accessibilityValue).toEqual({ min: 1, max: 5, now: 2, text: 'Card 2 of 5' })
+  })
+
+  test('cards 2-5 offer a Previous card control of at least 44 pt; Next and Previous move focus to the new card', async () => {
+    const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => undefined)
+    const tags = new Map<unknown, number>()
+    jest.spyOn(require('react-native'), 'findNodeHandle').mockImplementation((node: unknown) => node ? (tags.get(node) ?? (tags.set(node, tags.size + 1), tags.size)) : null)
+    const focusedText = () => { const tag = focus.mock.calls.at(-1)?.[0]; const node = [...tags.entries()].find(([, value]) => value === tag)?.[0] as { props: { children?: unknown } } | undefined; return node?.props.children }
+    await render(<HowToScreen onClose={noop} onPractice={noop} />)
+    expect(screen.queryByRole('button', { name: 'Previous card' })).toBeNull()
+    await userEvent.press(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(focusedText()).toBe('The final table is your clue.'))
+    const previous = screen.getByRole('button', { name: 'Previous card' })
+    expect(StyleSheet.flatten(previous.props.style).minHeight).toBeGreaterThanOrEqual(44)
+    await userEvent.press(previous)
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 5')
+    await waitFor(() => expect(focusedText()).toBe('Four teams. Six matches.'))
+    expect(focus).toHaveBeenCalledTimes(2)
+  })
+
+  test('the demo stops while the route is covered (not focused) and resumes when it is focused again', async () => {
+    jest.useFakeTimers()
+    const view = await render(<HowToScreen initialCard={3} focused={false} onClose={noop} onPractice={noop} />)
+    await act(async () => { jest.advanceTimersByTime(STEP_MS * 2) })
+    expect(caption()).toBe(demoSteps[0].caption)
+    await view.rerender(<HowToScreen initialCard={3} focused onClose={noop} onPractice={noop} />)
+    await act(async () => { jest.advanceTimersByTime(STEP_MS) })
+    expect(caption()).toBe(demoSteps[1].caption)
+  })
+})
+
+test('a screen reader turns autoplay off; manual stepping still works', async () => {
+  jest.useFakeTimers()
+  screenReader = true
+  await render(<SolvingDemo active reduced={false} />)
+  await act(async () => { jest.advanceTimersByTime(STEP_MS * 2) })
+  expect(caption()).toBe(demoSteps[0].caption)
+  expect(screen.getByTestId('demo-say').props.accessibilityLiveRegion).toBe('polite')
+  const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime })
+  await user.press(screen.getByRole('button', { name: 'Next step' }))
+  expect(caption()).toBe(demoSteps[1].caption)
+  await act(async () => { a11yListeners.screenReaderChanged(false) })
+  await user.press(screen.getByRole('button', { name: 'Play demo' }))
+  await act(async () => { jest.advanceTimersByTime(STEP_MS) })
+  expect(caption()).toBe(demoSteps[2].caption)
 })

@@ -64,15 +64,24 @@ function StepLink({ label, icon, side, disabled, onPress }: { label: string; ico
 
 /**
  * Card 4 (mockup 09): the mini puzzle solves itself in seven steps. Autoplay runs only while the card is the visible
- * page, the app is in the foreground, the player has not paused or stepped by hand, and motion is allowed.
+ * page of a focused route, the app is in the foreground, no screen reader runs, the player has not paused or stepped
+ * by hand, and motion is allowed.
  * Under reduced motion there is no autoplay and no pop: the player steps through a static view.
  */
 export function SolvingDemo({ active, reduced }: { active: boolean; reduced: boolean }) {
   const [step, setStep] = useState(0), [paused, setPaused] = useState(false)
   const [foreground, setForeground] = useState(AppState.currentState !== 'background' && AppState.currentState !== 'inactive')
   const manual = useRef(false)
-  const playing = active && foreground && !paused && !reduced
+  // A screen reader user steps by hand: autoplay would move the content under their focus.
+  const [screenReader, setScreenReader] = useState(false)
+  const playing = active && foreground && !paused && !reduced && !screenReader
   useEffect(() => { const sub = AppState.addEventListener('change', next => setForeground(next === 'active')); return () => sub.remove() }, [])
+  useEffect(() => {
+    let alive = true, changed = false
+    const sub = AccessibilityInfo.addEventListener('screenReaderChanged', value => { changed = true; setScreenReader(value) })
+    void AccessibilityInfo.isScreenReaderEnabled().then(value => { if (alive && !changed) setScreenReader(value) }).catch(() => undefined)
+    return () => { alive = false; sub.remove() }
+  }, [])
 
   useEffect(() => {
     if (!playing) return
@@ -144,7 +153,7 @@ export function SolvingDemo({ active, reduced }: { active: boolean; reduced: boo
       <View style={styles.controls}>
         <StepLink label="Previous step" icon="back" side="left" disabled={step === 0} onPress={() => goTo(step - 1)} />
         <View style={styles.middle}>
-          {reduced ? null : <IconButton icon={paused ? 'play' : 'pause'} label={paused ? 'Play demo' : 'Pause demo'} onPress={() => { manual.current = false; setPaused(value => !value) }} />}
+          {reduced || screenReader ? null : <IconButton icon={paused ? 'play' : 'pause'} label={paused ? 'Play demo' : 'Pause demo'} onPress={() => { manual.current = false; setPaused(value => !value) }} />}
           <IconButton icon="restart" label="Replay demo" onPress={replay} />
         </View>
         <StepLink label="Next step" icon="chevron" side="right" disabled={step === last} onPress={() => goTo(step + 1)} />

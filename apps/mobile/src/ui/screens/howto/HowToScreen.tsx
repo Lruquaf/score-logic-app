@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ScrollView, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
+import { type AccessibilityActionEvent, ScrollView, type Text, StyleSheet, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton, Txt } from '../../kit/index.ts'
+import { focusNode } from '../../kit/focus.ts'
 import { useReducedMotionPreference } from '../../motion/useReducedMotion.ts'
 import { color, space } from '../../theme/tokens.ts'
 import { useTopInset } from '../../topInset.tsx'
@@ -27,7 +28,7 @@ export const clampCard = (card: number | undefined) => Math.min(CARD_COUNT - 1, 
  * How to play (mockup 09-how-to-play-v2): five cards in a horizontal pager. Swipe or use the bottom button;
  * the close button leaves at any time. Off-screen cards are hidden from screen readers.
  */
-export function HowToScreen({ initialCard = 0, onClose, onPractice }: { initialCard?: number; onClose: () => void; onPractice: () => void }) {
+export function HowToScreen({ initialCard = 0, focused = true, onClose, onPractice }: { initialCard?: number; focused?: boolean; onClose: () => void; onPractice: () => void }) {
   const { width } = useWindowDimensions()
   const preference = useReducedMotionPreference()
   const motion: Motion = { reduced: preference.reduced, ready: preference.resolved }
@@ -36,6 +37,8 @@ export function HowToScreen({ initialCard = 0, onClose, onPractice }: { initialC
   const [index, setIndex] = useState(start)
   const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set([start]))
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null), shown = useRef(start), goal = useRef<number | null>(null)
+  // Screen-reader focus target per card: its title, or the step label on the demo card (which has no title).
+  const titles = useRef<(React.ComponentRef<typeof Text> | null)[]>([]), stepLabel = useRef<React.ComponentRef<typeof Text> | null>(null), refocus = useRef(false)
 
   const select = (page: number) => {
     shown.current = page
@@ -46,6 +49,22 @@ export function HowToScreen({ initialCard = 0, onClose, onPractice }: { initialC
     goal.current = page
     select(page)
     pager.current?.scrollTo({ x: page * width, animated: !motion.reduced })
+  }
+  /** Next, Previous and the adjustable label move one card and put screen-reader focus on it. */
+  const step = (page: number) => {
+    if (page < 0 || page >= CARD_COUNT || page === shown.current) return
+    refocus.current = true
+    go(page)
+  }
+  // After the new card is exposed to screen readers (this commit), move focus there.
+  useEffect(() => {
+    if (!refocus.current) return
+    refocus.current = false
+    focusNode(titles.current[index] ?? stepLabel.current)
+  }, [index])
+  const onAction = (event: AccessibilityActionEvent) => {
+    if (event.nativeEvent.actionName === 'increment') step(shown.current + 1)
+    if (event.nativeEvent.actionName === 'decrement') step(shown.current - 1)
   }
   // Keep the visible card when the width changes (rotation, split screen, web resize).
   useEffect(() => { pager.current?.scrollTo({ x: shown.current * width, animated: false }) }, [width])
@@ -67,7 +86,9 @@ export function HowToScreen({ initialCard = 0, onClose, onPractice }: { initialC
   return (
     <View testID="howto-screen" style={styles.screen}>
       <View style={[styles.top, { paddingTop: top + space(2) }]}>
-        <Txt testID="howto-step" variant="label" weight={800} color={color.muted} accessibilityLabel={`Card ${index + 1} of ${CARD_COUNT}${index === DEMO ? ', solving demo' : ''}`}>{`${index + 1} of ${CARD_COUNT}${index === DEMO ? ' · solving' : ''}`}</Txt>
+        <Txt ref={stepLabel} testID="howto-step" variant="label" weight={800} color={color.muted} accessible accessibilityRole="adjustable" accessibilityLabel="How to play card"
+          accessibilityValue={{ min: 1, max: CARD_COUNT, now: index + 1, text: `Card ${index + 1} of ${CARD_COUNT}${index === DEMO ? ', solving demo' : ''}` }}
+          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]} onAccessibilityAction={onAction}>{`${index + 1} of ${CARD_COUNT}${index === DEMO ? ' · solving' : ''}`}</Txt>
         <IconButton icon="close" label="Close How to play" onPress={onClose} />
       </View>
       <ScrollView
@@ -85,11 +106,11 @@ export function HowToScreen({ initialCard = 0, onClose, onPractice }: { initialC
           <View key={card.title} testID={`howto-card-${page + 1}`} style={{ width }} importantForAccessibility={page === index ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={page !== index}>
             <ScrollView contentContainerStyle={styles.page}>
               {page === DEMO
-                ? <SolvingDemo active={index === DEMO} reduced={motion.reduced} />
+                ? <SolvingDemo active={focused && index === DEMO} reduced={motion.reduced} />
                 : <>
                   {art(page)}
                   <View style={styles.body}>
-                    <Txt variant="title" accessibilityRole="header" style={styles.title}>{card.title}</Txt>
+                    <Txt ref={node => { titles.current[page] = node }} variant="title" accessibilityRole="header" style={styles.title}>{card.title}</Txt>
                     <Txt variant="body" color={color.muted} style={styles.text}>{card.body}</Txt>
                   </View>
                 </>}
@@ -101,7 +122,10 @@ export function HowToScreen({ initialCard = 0, onClose, onPractice }: { initialC
         <View style={styles.dots} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           {copy.map((card, page) => <View key={card.title} style={[styles.dot, page === index && styles.dotOn]} />)}
         </View>
-        <Button title={cta} variant={lastCard ? 'lime' : 'primary'} onPress={() => (lastCard ? onPractice() : go(index + 1))} />
+        <View style={styles.actions}>
+          {index > 0 ? <IconButton icon="back" label="Previous card" onPress={() => step(index - 1)} /> : null}
+          <View style={styles.flex}><Button title={cta} variant={lastCard ? 'lime' : 'primary'} onPress={() => (lastCard ? onPractice() : step(index + 1))} /></View>
+        </View>
       </View>
     </View>
   )
@@ -116,6 +140,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, lineHeight: 26 },
   text: { fontSize: 15, lineHeight: 22 },
   footer: { paddingHorizontal: space(3.5), paddingTop: space(2), gap: space(3), width: '100%', maxWidth: 480, alignSelf: 'center' },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space(2) },
   dots: { flexDirection: 'row', gap: space(1.5), justifyContent: 'center' },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: color.mintEdge },
   dotOn: { width: 20, backgroundColor: color.field },
