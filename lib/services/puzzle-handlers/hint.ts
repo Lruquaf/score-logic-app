@@ -11,8 +11,7 @@ import {
   acquireAttemptLock,
   appendAttemptEvent,
   AttemptUnavailableError,
-  activeSegmentAfterActivity,
-  authoritativeElapsedTimeSec,
+  attemptActivityTiming,
   getOwnedAttempt,
   mapAttemptProgressState,
   mapPuzzleAttemptSummary,
@@ -151,7 +150,8 @@ async function handle(
       }
 
       const now = new Date()
-      const elapsedTimeSec = authoritativeElapsedTimeSec(attempt, now)
+      const timing = attemptActivityTiming(attempt, now)
+      const elapsedTimeSec = timing.elapsedTimeSec
       const changed = Boolean(hint.revealedCell && hint.revealedScore !== undefined)
       const hintsUsed = attempt.hintsUsed + Number(changed)
       const hintTypes = [
@@ -181,9 +181,8 @@ async function handle(
         data: {
           hintsUsed,
           hintTypes,
-          elapsedTimeSec,
+          ...timing,
           lastEventAt: now,
-          ...activeSegmentAfterActivity(attempt, now),
           currentState: currentState as unknown as Prisma.InputJsonValue
         },
         select: puzzleAttemptSummarySelect

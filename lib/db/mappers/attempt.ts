@@ -59,8 +59,9 @@ export function mapPuzzleAttemptSummary(
     hintTypes: mapHintTypes(record.hintTypes),
     answerRevealedAt: record.answerRevealedAt?.toISOString() ?? null,
     submissionCount: record.submissionCount,
-    // Installed native clients parse attempts strictly and never opt in, so the
-    // timing fields appear only after a client switched the attempt to ACTIVE.
+    // Present only for ACTIVE timing. The v1 layer strips them again for clients
+    // that do not declare contract 1.3 (lib/api/v1.ts), because installed apps
+    // parse attempts strictly.
     ...(record.timingMode === AttemptTimingMode.ACTIVE
       ? {
           timingMode: 'ACTIVE' as const,
@@ -97,25 +98,57 @@ export function authoritativeElapsedTimeSec(
 }
 
 /**
- * Any command that touches an active attempt (progress, hint, wrong submit)
- * stores `elapsedTimeSec = authoritativeElapsedTimeSec(attempt, now)` and
- * `lastEventAt = now`. A running ACTIVE segment is thereby banked, so it must
- * restart at `now`: an idle gap past the cap is never counted later. A paused
- * attempt stays paused. Terminal transitions instead store `activeSince: null`.
+ * Banks a running segment. Whole seconds move into elapsedTimeSec; when the
+ * segment was not capped, the sub-second remainder stays in the restarted
+ * segment (activeSince moves forward by exactly the banked seconds), so frequent
+ * heartbeats and saves never undercount. A capped segment restarts at `now`.
  */
-export function activeSegmentAfterActivity(attempt: AttemptTimingRecord, now: Date): { activeSince?: Date } {
-  return runningSegmentEnd(attempt, now) === null ? {} : { activeSince: now }
+function bankRunningSegment(attempt: AttemptTimingRecord, now: Date) {
+  const segmentEnd = runningSegmentEnd(attempt, now)
+  if (segmentEnd === null) return null
+  const since = attempt.activeSince!.getTime()
+  const runningSec = Math.max(0, Math.floor((segmentEnd - since) / 1000))
+  return {
+    elapsedTimeSec: normalizeElapsedTimeSec(attempt.elapsedTimeSec + runningSec),
+    activeSince: segmentEnd < now.getTime() ? now : new Date(since + runningSec * 1000)
+  }
+}
+
+/**
+ * Timing write for board activity on an active attempt (progress, hint, wrong
+ * submit). The caller also stores `lastEventAt = now`.
+ * - WALL: the authoritative wall time.
+ * - ACTIVE running: banks and restarts the segment (no double counting).
+ * - ACTIVE paused: a move proves the player is playing even without a resume
+ *   (web client, lost or rate-limited resume), so the gap since the last
+ *   activity counts up to the idle cap. The attempt stays paused.
+ */
+export function attemptActivityTiming(attempt: AttemptTimingRecord, now: Date): { elapsedTimeSec: number; activeSince?: Date } {
+  if (attempt.status !== AttemptStatus.ACTIVE || attempt.timingMode !== AttemptTimingMode.ACTIVE) {
+    return { elapsedTimeSec: authoritativeElapsedTimeSec(attempt, now) }
+  }
+  const running = bankRunningSegment(attempt, now)
+  if (running) return running
+  const gapMs = Math.min(Math.max(0, now.getTime() - attempt.lastEventAt.getTime()), ACTIVE_IDLE_CAP_SEC * 1000)
+  return { elapsedTimeSec: normalizeElapsedTimeSec(attempt.elapsedTimeSec + Math.floor(gapMs / 1000)) }
+}
+
+/** Timing write when board activity finishes the attempt (solve, reveal). */
+export function attemptFinishTiming(attempt: AttemptTimingRecord, now: Date) {
+  return { elapsedTimeSec: attemptActivityTiming(attempt, now).elapsedTimeSec, activeSince: null }
 }
 
 /** Timing write for the native `resume` / `pause` commands. Never uses client time. */
 export function attemptTimingTransition(attempt: AttemptTimingRecord, action: AttemptTimingAction, now: Date) {
+  const running = bankRunningSegment(attempt, now)
   if (action === 'resume') {
+    if (running) return { ...running, lastEventAt: now }
     const elapsedTimeSec = authoritativeElapsedTimeSec(attempt, now)
     return attempt.timingMode === AttemptTimingMode.WALL
       ? { timingMode: AttemptTimingMode.ACTIVE, elapsedTimeSec, activeSince: now, lastEventAt: now }
       : { elapsedTimeSec, activeSince: now, lastEventAt: now }
   }
-  return runningSegmentEnd(attempt, now) === null
-    ? { lastEventAt: now }
-    : { elapsedTimeSec: authoritativeElapsedTimeSec(attempt, now), activeSince: null, lastEventAt: now }
+  return running
+    ? { elapsedTimeSec: running.elapsedTimeSec, activeSince: null, lastEventAt: now }
+    : { lastEventAt: now }
 }

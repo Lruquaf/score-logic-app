@@ -1,9 +1,11 @@
 import {
   ACTIVE_IDLE_CAP_SEC,
-  activeSegmentAfterActivity,
+  attemptActivityTiming,
+  attemptFinishTiming,
   attemptTimingTransition,
   authoritativeElapsedTimeSec,
-  mapPuzzleAttemptSummary
+  mapPuzzleAttemptSummary,
+  type AttemptTimingRecord
 } from '@/lib/db/mappers/attempt'
 import { puzzleAttemptSummarySchema as publicAttemptSchema } from '@/packages/contracts/src'
 
@@ -83,14 +85,53 @@ describe('timing transitions', () => {
     expect(attemptTimingTransition(base, 'pause', now)).toEqual({ lastEventAt: now })
   })
 
-  it('restarts a banked running segment on other activity without resuming a paused attempt', () => {
-    expect(activeSegmentAfterActivity(base, now)).toEqual({})
-    expect(activeSegmentAfterActivity(active(100, null, ago(600)), now)).toEqual({})
+  it('banks and restarts a running segment on board activity without double counting', () => {
+    expect(attemptActivityTiming(base, now)).toEqual({ elapsedTimeSec: 3600 })
     const running = active(100, ago(40), ago(10))
-    const banked = { ...running, elapsedTimeSec: authoritativeElapsedTimeSec(running, now), lastEventAt: now, ...activeSegmentAfterActivity(running, now) }
-    expect(banked).toMatchObject({ elapsedTimeSec: 140, activeSince: now })
-    // No double counting: the banked record reads the same value at the same instant.
-    expect(authoritativeElapsedTimeSec(banked, now)).toBe(140)
+    const timing = attemptActivityTiming(running, now)
+    expect(timing).toEqual({ elapsedTimeSec: 140, activeSince: now })
+    expect(authoritativeElapsedTimeSec({ ...running, ...timing, lastEventAt: now }, now)).toBe(140)
+  })
+
+  it('credits the gap since the last activity, up to the cap, for board activity on a paused attempt', () => {
+    // No resume is sent (web client, or a lost/rate-limited native resume): moves still count.
+    expect(attemptActivityTiming(active(100, null, ago(120)), now)).toEqual({ elapsedTimeSec: 220 })
+    expect(attemptActivityTiming(active(100, null, ago(3600)), now)).toEqual({ elapsedTimeSec: 400 })
+    // The attempt stays paused; only resume restarts the running segment.
+    expect(attemptActivityTiming(active(100, null, ago(120)), now)).not.toHaveProperty('activeSince')
+  })
+
+  it('pause, 120 s, progress, 30 s, submit counts both gaps', () => {
+    let record = { ...active(100, null, ago(150)) }
+    record = { ...record, ...attemptActivityTiming(record, ago(30)), lastEventAt: ago(30) }
+    expect(record.elapsedTimeSec).toBe(220)
+    expect(attemptFinishTiming(record, now)).toEqual({ elapsedTimeSec: 250, activeSince: null })
+  })
+
+  it('carries sub-second remainders across banking so frequent heartbeats do not undercount', () => {
+    let record: AttemptTimingRecord = { ...base, startedAt: now, lastEventAt: now }
+    record = { ...record, ...attemptTimingTransition(record, 'resume', now) }
+    for (let index = 1; index <= 10; index++) {
+      const at = new Date(now.getTime() + index * 1900)
+      record = { ...record, ...attemptTimingTransition(record, 'resume', at) }
+    }
+    expect(authoritativeElapsedTimeSec(record, new Date(now.getTime() + 19_000))).toBe(19)
+    // Board activity carries the remainder the same way.
+    let saved: AttemptTimingRecord = { ...active(0, now, now) }
+    for (let index = 1; index <= 10; index++) {
+      const at = new Date(now.getTime() + index * 1900)
+      saved = { ...saved, ...attemptActivityTiming(saved, at), lastEventAt: at }
+    }
+    expect(authoritativeElapsedTimeSec(saved, new Date(now.getTime() + 19_000))).toBe(19)
+  })
+
+  it('restarts a capped segment at the activity instead of carrying the idle gap', () => {
+    expect(attemptActivityTiming(active(100, ago(3600), ago(3600)), now)).toEqual({ elapsedTimeSec: 400, activeSince: now })
+  })
+
+  it('banks the running segment and closes it when the board finishes the attempt', () => {
+    expect(attemptFinishTiming(active(100, ago(40), ago(10)), now)).toEqual({ elapsedTimeSec: 140, activeSince: null })
+    expect(attemptFinishTiming(base, now)).toEqual({ elapsedTimeSec: 3600, activeSince: null })
   })
 
   it('banks the capped running segment when an attempt finishes', () => {

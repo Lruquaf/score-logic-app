@@ -15,9 +15,8 @@ import { getPuzzleProgress, upsertPuzzleProgress } from '@/lib/db/queries/progre
 import {
   acquireAttemptLock,
   appendAttemptEvent,
-  activeSegmentAfterActivity,
+  attemptActivityTiming,
   AttemptUnavailableError,
-  authoritativeElapsedTimeSec,
   getOwnedAttempt,
   mapAttemptProgressState
 } from '@/lib/db/queries/attempts'
@@ -119,7 +118,8 @@ async function handle(
       }
 
       const now = new Date()
-      const elapsedTimeSec = authoritativeElapsedTimeSec(attempt, now)
+      const timing = attemptActivityTiming(attempt, now)
+      const elapsedTimeSec = timing.elapsedTimeSec
       // Assistance belongs to the server. A late autosave (or a client clock
       // ahead of the server) must not erase or alter an already granted hint.
       const inputs = { ...body.progress.inputs }
@@ -155,9 +155,8 @@ async function handle(
         where: { id: attempt.id },
         data: {
           currentState: currentState as unknown as Prisma.InputJsonValue,
-          elapsedTimeSec,
-          lastEventAt: now,
-          ...activeSegmentAfterActivity(attempt, now)
+          ...timing,
+          lastEventAt: now
         }
       })
       await appendAttemptEvent(

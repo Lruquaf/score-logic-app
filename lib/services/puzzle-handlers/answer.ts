@@ -10,7 +10,7 @@ import {
   acquireAttemptLock,
   appendAttemptEvent,
   AttemptUnavailableError,
-  authoritativeElapsedTimeSec,
+  attemptFinishTiming,
   getOwnedAttempt,
   mapAttemptProgressState
 } from '@/lib/db/queries/attempts'
@@ -86,7 +86,8 @@ async function handle(
       ]))
       const outcomes = answer.outcomes
       const now = new Date()
-      const elapsedTimeSec = authoritativeElapsedTimeSec(attempt, now)
+      const timing = attemptFinishTiming(attempt, now)
+      const elapsedTimeSec = timing.elapsedTimeSec
       const hintTypes = attempt.hintTypes.filter(
         (type): type is 'reveal' => type === 'reveal'
       )
@@ -120,8 +121,7 @@ async function handle(
           status: AttemptStatus.REVEALED,
           completedAt: now,
           answerRevealedAt: now,
-          elapsedTimeSec,
-          activeSince: null,
+          ...timing,
           lastEventAt: now,
           currentState: currentState as unknown as Prisma.InputJsonValue
         }

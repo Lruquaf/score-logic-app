@@ -100,6 +100,8 @@ vi.mock('@/lib/db/queries/attempts', async () => {
     acquireAttemptLock: vi.fn(),
     appendAttemptEvent: vi.fn(),
     authoritativeElapsedTimeSec: vi.fn().mockReturnValue(120),
+    attemptActivityTiming: vi.fn().mockReturnValue({ elapsedTimeSec: 120 }),
+    attemptFinishTiming: vi.fn().mockReturnValue({ elapsedTimeSec: 120, activeSince: null }),
     getOwnedAttempt: vi.fn().mockResolvedValue(attemptRecord),
     mapAttemptProgressState: vi.fn().mockReturnValue(sampleProgressEnvelope.currentState),
     startOrResumePuzzleAttempt: vi.fn().mockResolvedValue({

@@ -1,5 +1,5 @@
 import { puzzleAttemptSummarySelect, mapPuzzleAttemptSummary, authoritativeElapsedTimeSec } from '@/lib/db/mappers/attempt'
-export { puzzleAttemptSummarySelect, mapPuzzleAttemptSummary, authoritativeElapsedTimeSec, activeSegmentAfterActivity } from '@/lib/db/mappers/attempt'
+export { puzzleAttemptSummarySelect, mapPuzzleAttemptSummary, authoritativeElapsedTimeSec, attemptActivityTiming, attemptFinishTiming } from '@/lib/db/mappers/attempt'
 import { runPuzzleMutation } from '@/lib/services/puzzle-mutations'
 import {
   AttemptEventType,
