@@ -58,6 +58,8 @@ export class PuzzleController {
   private listeners = new Set<() => void>()
   private writes: Promise<unknown> = Promise.resolve()
   private operation = false
+  /** Counts begin() calls, so a background refresh can tell that a command ran while it was fetching. */
+  private operations = 0
   /** Resolves when the current perform()/retryPending() settles; official commands wait on it behind a progress save. */
   private settled: Promise<void> | null = null
   private settle: (() => void) | null = null
@@ -110,7 +112,16 @@ export class PuzzleController {
     const changedTarget = this.target !== target
     this.target = target
     if (changedTarget) { this.analysisTicket++; this.stopAutoAnalysis(); this.publish({ data: null, draft: null, notice: null, checked: null, analysis: null, analyzing: false, analysisError: null, autoAnalysis: false, analysisPaused: null }) }
-    this.publish({ loading: true, error: null, failure: null, conflict: null })
+    // Refreshing the board already on screen (poll, focus, foreground, reconnect) is silent: no loading state, so
+    // tools, keypad and cells stay usable. If the player edits or a command or timing call runs meanwhile, this
+    // fetch is older than the board and is dropped; the next refresh reads again. Only a first load or a new
+    // target shows loading.
+    const { data: shownData, draft: shownDraft } = this.state
+    const silent = !changedTarget && Boolean(shownData && shownDraft && shownDraft.puzzleId === shownData.data.puzzle.id)
+    const operations = this.operations
+    const overtaken = () => silent && (this.operation || this.operations !== operations || this.state.data !== shownData || this.state.draft !== shownDraft)
+    const dropOvertaken = () => { if (this.state.draft?.dirty && !this.state.pending && !this.state.conflict) this.scheduleSync() }
+    if (!silent) this.publish({ loading: true, error: null, failure: null, conflict: null })
     try {
       await this.writes
       const identity = await this.client.ensureSession()
@@ -137,6 +148,7 @@ export class PuzzleController {
       if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
       let pending = (await this.store.commands(identity.user.id)).find(command => command.puzzleId === response.data.puzzle.id)
       if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
+      if (overtaken()) { dropOvertaken(); return }
       // A timing command never waits as an operation. One from an earlier run (or seen offline) is stale and is
       // dropped, not replayed; this run's own recent one stays for its same-id retry by the next resume/pause.
       if (pending && timingCommand(pending.body.type)) {
@@ -144,6 +156,7 @@ export class PuzzleController {
         if (!own || offline) { await this.store.discardCommand(pending.owner, pending.puzzleId); if (own) this.storedTiming = null }
         pending = undefined
         if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
+        if (overtaken()) { dropOvertaken(); return }
       }
       const remoteAttemptId = response.data.progress?.currentAttempt?.id ?? null
       const conflict = !pending && !offline && local?.dirty &&
@@ -161,7 +174,7 @@ export class PuzzleController {
       this.frozen = offline ? { data: response, at: Date.parse(response.meta.serverTime) } : null
       if (this.state.draft?.attemptId !== draft.attemptId || this.state.data?.data.puzzle.id !== response.data.puzzle.id) { this.analysisTicket++; this.publish({ checked: null, analysis: null, analyzing: false, analysisError: null }) }
       const notice = this.state.data?.data.puzzle.id === response.data.puzzle.id ? this.state.notice : null
-      this.publish({ data: response, draft, offline, pending: Boolean(pending), pendingType: pending?.body.type ?? null, busy: null, conflict, loading: false, notice })
+      this.publish({ data: response, draft, offline, pending: Boolean(pending), pendingType: pending?.body.type ?? null, busy: null, conflict, loading: false, notice, ...(silent && !offline ? { error: null, failure: null } : {}) })
       if (!conflict) await this.persist(draft)
       if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
       if (!offline) {
@@ -370,6 +383,7 @@ export class PuzzleController {
   /** Marks the start of an operation; `finish()` in its finally releases anyone waiting on `settled`. */
   private begin(type: CommandType | null = null) {
     this.operation = true
+    this.operations++
     this.operationType = type
     this.settled = new Promise<void>(resolve => { this.settle = resolve })
   }

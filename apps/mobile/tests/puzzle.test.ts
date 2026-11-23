@@ -246,18 +246,22 @@ test('lost hint reply survives process restart and settles from receipt without 
   } finally { restarted.dispose() }
 })
 
-test('foreground refresh preserves hint feedback and rejects an action while the board loads', async () => {
+test('foreground refresh preserves hint feedback and an action during it is sent, not rejected', async () => {
   const h = await harness()
   try {
     await h.start()
     await h.controller.hint()
     const notice = h.controller.getSnapshot().notice
     assert.match(notice!, /Revealed/)
-    const refreshing = h.controller.load()
-    await assert.rejects(h.controller.hint(), /finish loading/)
-    await refreshing
+    await h.controller.load()
     assert.equal(h.controller.getSnapshot().notice, notice)
     assert.equal(h.requests.length, 1)
+    // A background refresh of the same board never blocks the player: the hint goes out and the refresh yields.
+    const refreshing = h.controller.load()
+    await h.controller.hint()
+    await refreshing
+    assert.equal(h.requests.length, 2)
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.hintsUsed, 2)
     h.rollover()
     await h.controller.load()
     assert.equal(h.controller.getSnapshot().notice, null)

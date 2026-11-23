@@ -8,8 +8,9 @@ import { AppRoot } from '../../src/ui/navigation/RootStack'
 import { SheetScope } from '../../src/ui/kit'
 import { MoreSheet } from '../../src/ui/screens/game/sheets/MoreSheet'
 import { checkToast } from '../../src/ui/screens/game/checkCopy'
+import { officialReason } from '../../src/ui/screens/game/GameScreen'
 import { SessionClient } from '../../src/core/session'
-import { PuzzleController } from '../../src/core/controller'
+import { PuzzleController, editBlockingCommand } from '../../src/core/controller'
 import { LifecycleCoordinator, MobileRuntime } from '../../src/core/runtime'
 import { examplePuzzle } from '../../src/design/fixtures'
 import { color } from '../../src/ui/theme/tokens'
@@ -32,7 +33,7 @@ const feedback = (mode: Feedback['mode'], extra: Partial<Feedback> = {}): Feedba
  */
 async function game() {
   const current = examplePuzzle() as Puzzle, canonical = progress(current), database = store(), saved = vault(), rng = random()
-  const server = { commands: [] as string[], receipts: new Map<string, unknown>(), lose: false, reject: false, correct: false, feedback: feedback('EXACT_WRONG_CELLS', { wrongCells: [{ matchId: 'm1', side: 'home' }] }) }
+  const server = { reads: 0, commands: [] as string[], receipts: new Map<string, unknown>(), lose: false, reject: false, correct: false, feedback: feedback('EXACT_WRONG_CELLS', { wrongCells: [{ matchId: 'm1', side: 'home' }] }) }
   await saved.set('session', identity())
   const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async (url, request) => {
     if (url.includes('/commands/')) {
@@ -67,6 +68,7 @@ async function game() {
       if (server.lose) { server.lose = false; throw new Error('committed reply lost') }
       return json(envelope(receipt))
     }
+    server.reads++
     return json(envelope({ puzzle: current, progress: canonical }))
   })
   const controller = new PuzzleController(client, database, rng), runtime = new MobileRuntime(client, database, controller)
@@ -357,4 +359,34 @@ test('conflict sheet offers "Keep this device\'s board" and "Use the saved board
     await act(() => { accepted = h.services.controller.setScore('m1', 'home', '4') })
     expect(accepted).toBe(true)
   } finally { await h.close() }
+})
+
+test('sitting on the board for 3 minutes: the poll and the heartbeat reach the server but never disable Check, Hint or the keypad', async () => {
+  jest.useFakeTimers()
+  try {
+    const h = await game()
+    const { controller } = h.services
+    try {
+      const board = screen.getByTestId('game-screen')
+      await userEvent.press(screen.getByRole('button', { name: 'Northbank home score against Rovers, empty, entered' }))
+      const reads = h.server.reads, resumes = h.count('resume')
+      // Every publish, not only what React happened to commit: a flash between two renders still counts.
+      const flashes: string[] = []
+      const unsubscribe = controller.subscribe(() => {
+        const state = controller.getSnapshot()
+        if (state.loading) flashes.push('loading')
+        if (state.draft && officialReason(state, state.draft)) flashes.push(`official: ${officialReason(state, state.draft)}`)
+        if (state.conflict || editBlockingCommand(state)) flashes.push('edit blocked')
+      })
+      for (let second = 0; second < 180; second += 5) await act(async () => { await jest.advanceTimersByTimeAsync(5_000) })
+      unsubscribe()
+      expect(flashes).toEqual([])
+      expect(h.server.reads - reads).toBeGreaterThanOrEqual(2)
+      expect(h.count('resume') - resumes).toBeGreaterThanOrEqual(2)
+      expect(screen.getByTestId('game-screen')).toBe(board)
+      expect(tool('Check')).toBeEnabled(); expect(tool('Hint')).toBeEnabled()
+      await userEvent.press(screen.getByRole('button', { name: '2' }))
+      expect(screen.getByRole('button', { name: 'Northbank home score against Rovers, 2, entered' })).toBeOnTheScreen()
+    } finally { await h.close() }
+  } finally { jest.useRealTimers() }
 })

@@ -13,7 +13,7 @@ const feedback = (mode: Feedback['mode']): Feedback => ({ mode, message: 'Adjust
 async function harness() {
   const saved = vault(), database = store(), rng = random(), current = puzzle()
   current.mode = 'campaign'; current.campaignPack = 'BEGINNER'; current.campaignLevel = 1
-  let canonical = progress(current), result = analysisFixture(), analysisGate: Promise<void> | null = null, lost = false
+  let canonical = progress(current), result = analysisFixture(), analysisGate: Promise<void> | null = null, readGate: Promise<void> | null = null, lost = false
   const commands: Command[] = [], receipts = new Map<string, unknown>()
   await saved.set('session', identity())
   const client = new SessionClient(origin, saved, rng, nativeSessionDataSchema, async (url, options) => {
@@ -30,11 +30,15 @@ async function harness() {
       if (lost) { lost = false; throw new Error('reply lost') }
       return json(receipt)
     }
-    return json(envelope({ puzzle: current, progress: canonical }))
+    const snapshot = clone(canonical)
+    if (readGate) { const gate = readGate; readGate = null; await gate }
+    return json(envelope({ puzzle: current, progress: snapshot }))
   })
   const controller = new PuzzleController(client, database, rng)
   await controller.load()
-  return { controller, current, database, commands, client, saved, setAnalysis: (data: BoardAnalysis) => { result = data }, deferAnalysis: (gate: Promise<void>) => { analysisGate = gate }, loseReply: () => { lost = true }, seedHistory: () => { canonical.firstAttempt = { ...canonical.currentAttempt!, status: 'SOLVED', elapsedTimeSec: 80 }; canonical.bestAttempt = { ...canonical.firstAttempt, elapsedTimeSec: 60 }; canonical.timeTakenSec = 80 } }
+  return { controller, current, database, commands, client, saved, setAnalysis: (data: BoardAnalysis) => { result = data }, deferAnalysis: (gate: Promise<void>) => { analysisGate = gate }, loseReply: () => { lost = true }, remote: (change: (value: typeof canonical) => void) => { canonical = clone(canonical); change(canonical) },
+    /** The next GET of the board reads the server now but answers only after `release()`. */
+    holdRead: () => { let release!: () => void; readGate = new Promise<void>(resolve => { release = resolve }); return () => release() }, seedHistory: () => { canonical.firstAttempt = { ...canonical.currentAttempt!, status: 'SOLVED', elapsedTimeSec: 80 }; canonical.bestAttempt = { ...canonical.firstAttempt, elapsedTimeSec: 60 }; canonical.timeTakenSec = 80 } }
 }
 for (const [pack, level, expected] of [['BEGINNER', 1, 'GUIDED'], ['BEGINNER', 3, 'GUIDED'], ['BEGINNER', 4, 'ASSISTED'], ['BEGINNER', 15, 'ASSISTED'], ['BEGINNER', 16, null], ['EASY', 1, null], ['MEDIUM', 1, null], ['HARD', 1, null], ['EXPERT', 1, null]] as const) test(`analysis eligibility: ${pack}/${level}`, () => assert.equal(analyzeModeFor({ campaignPack: pack, campaignLevel: level }), expected))
 
@@ -163,5 +167,63 @@ test('an expired game session refreshes once before committing the original hint
     assert.equal(h.commands.length, 1)
     assert.equal(h.controller.getSnapshot().draft!.snapshot.hintsUsed, 1)
     assert.deepEqual(await h.database.commands('guest-one'), [])
+  } finally { h.controller.dispose() }
+})
+
+/** Every publish's loading flag while `run` is going on. */
+async function loadingDuring(controller: PuzzleController, run: () => Promise<unknown>) {
+  const seen: boolean[] = []
+  const stop = controller.subscribe(() => { seen.push(controller.getSnapshot().loading) })
+  try { await run() } finally { stop() }
+  return seen
+}
+const tick = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve)) }
+
+test('a background refresh of the loaded board is silent and still picks up a newer server board', async () => {
+  const h = await harness()
+  try {
+    h.remote(value => { value.revision += 1; value.currentState!.inputs.m1 = { home: 4, away: 0 } })
+    assert.deepEqual((await loadingDuring(h.controller, () => h.controller.load())).filter(Boolean), [])
+    const state = h.controller.getSnapshot()
+    assert.equal(state.draft!.revision, 2)
+    assert.deepEqual(state.draft!.snapshot.inputs.m1, { home: 4, away: 0 })
+    // A new target is a real load and shows it.
+    assert.ok((await loadingDuring(h.controller, () => h.controller.load('other'))).includes(true))
+  } finally { h.controller.dispose() }
+})
+
+test('a score typed during a background refresh survives it and the refresh still detects a remote change', async () => {
+  const h = await harness()
+  try {
+    const release = h.holdRead()
+    const refresh = h.controller.load()
+    await tick()
+    assert.equal(h.controller.setScore('m1', 'home', '3'), true)
+    release(); await refresh; await tick()
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.inputs.m1.home, 3)
+    assert.equal(h.controller.getSnapshot().draft!.dirty, true)
+    // Unsynced edit + another device moved the board: the next refresh still raises the conflict.
+    h.remote(value => { value.revision += 5 })
+    await h.controller.load()
+    assert.ok(h.controller.getSnapshot().conflict)
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.inputs.m1.home, 3)
+  } finally { h.controller.dispose() }
+})
+
+test('Check tapped during a background refresh is sent and the older refresh reply does not overwrite its result', async () => {
+  const h = await harness()
+  try {
+    const release = h.holdRead()
+    const refresh = h.controller.load()
+    await tick()
+    const check = h.controller.submit()
+    await tick()
+    release(); await refresh; await check; await tick()
+    const state = h.controller.getSnapshot()
+    assert.deepEqual(h.commands.map(command => command.type), ['submit'])
+    assert.equal(state.draft!.revision, 2)
+    assert.equal(state.data!.data.progress!.revision, 2)
+    assert.ok(state.checked)
+    assert.equal(state.pending, false)
   } finally { h.controller.dispose() }
 })
