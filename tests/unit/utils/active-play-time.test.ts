@@ -77,12 +77,12 @@ describe('timing transitions', () => {
     const paused = attemptTimingTransition(active(100, ago(50), ago(20)), 'pause', now)
     expect(paused).toEqual({ elapsedTimeSec: 150, activeSince: null, lastEventAt: now })
     const record = { ...active(0, null, now), ...paused }
-    expect(attemptTimingTransition(record, 'pause', new Date(now.getTime() + 60_000)))
-      .toEqual({ lastEventAt: new Date(now.getTime() + 60_000) })
+    // A repeated pause writes nothing, so it cannot reset the paused-move credit.
+    expect(attemptTimingTransition(record, 'pause', new Date(now.getTime() + 60_000))).toEqual({})
   })
 
   it('leaves a WALL attempt untouched on pause', () => {
-    expect(attemptTimingTransition(base, 'pause', now)).toEqual({ lastEventAt: now })
+    expect(attemptTimingTransition(base, 'pause', now)).toEqual({})
   })
 
   it('banks and restarts a running segment on board activity without double counting', () => {

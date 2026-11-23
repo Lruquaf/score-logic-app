@@ -350,4 +350,16 @@ describe('native resume / pause commands', () => {
     const current = await read('1.3')
     expect(puzzleDataSchema.parse(current.data).progress?.currentAttempt).toMatchObject({ timingMode: 'ACTIVE', activeSince: T0.toISOString(), elapsedTimeSec: 60 })
   })
+
+  it('keeps the paused-move credit across a repeated pause (pause, 120 s, pause, progress)', async () => {
+    await send('resume')
+    at(40)
+    await send('pause')
+    at(160)
+    const repeated = await send('pause')
+    expect(repeated.status).toBe(200)
+    expect(db.attempt.lastEventAt).toEqual(new Date(T0.getTime() + 40_000))
+    await send('progress', { payload: progressPayload() })
+    expect(db.attempt).toMatchObject({ elapsedTimeSec: 130 + 120, activeSince: null })
+  })
 })

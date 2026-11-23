@@ -148,7 +148,9 @@ export function attemptTimingTransition(attempt: AttemptTimingRecord, action: At
       ? { timingMode: AttemptTimingMode.ACTIVE, elapsedTimeSec, activeSince: now, lastEventAt: now }
       : { elapsedTimeSec, activeSince: now, lastEventAt: now }
   }
+  // Pausing a paused or WALL attempt writes nothing: touching lastEventAt would
+  // wipe the paused-move credit a later board move is owed.
   return running
     ? { elapsedTimeSec: running.elapsedTimeSec, activeSince: null, lastEventAt: now }
-    : { lastEventAt: now }
+    : {}
 }
