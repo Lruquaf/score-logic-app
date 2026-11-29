@@ -39,7 +39,7 @@
 
 ---
 
-### Görev 1: Kural fonksiyonu
+### Task 1: Kural fonksiyonu
 
 **Dosyalar:**
 - Oluştur: `lib/puzzles/stars.ts`
@@ -66,7 +66,7 @@
 - [ ] **Adım 4:** Testi tekrar çalıştır, PASS beklenir.
 - [ ] **Adım 5:** Commit: `feat(puzzles): add stars-v1 rule`
 
-### Görev 2: Şema, migration, submit ve merge
+### Task 2: Şema, migration, submit ve merge
 
 **Dosyalar:**
 - Değiştir: `prisma/schema.prisma`
@@ -132,7 +132,7 @@
   - Hepsi PASS beklenir.
 - [ ] **Adım 7:** Commit: `feat(stars): award and store stars on solved attempts`
 
-### Görev 3: Contract 1.4 ve v1 gating
+### Task 3: Contract 1.4 ve v1 gating
 
 **Dosyalar:**
 - Değiştir:
@@ -161,7 +161,7 @@
 - [ ] **Adım 5:** Dokümanları güncelle. `api-v1.md`'ye 1.4 alanları ve gating, `product-rules.md`'ye kural ve "bestStars düşmez, reveal yıldız almaz" eklenir.
 - [ ] **Adım 6:** Commit: `feat(v1): gate stars fields behind contract 1.4`
 
-### Görev 4: Mobil gösterim
+### Task 4: Mobil gösterim
 
 **Dosyalar:**
 - Değiştir:
@@ -198,7 +198,7 @@
 - [ ] **Adım 5: Mobil kontroller.** `type-check`, `test`, `test:components`, `check:a11y` çalıştırılır; hepsi PASS beklenir.
 - [ ] **Adım 6:** Commit: `feat(mobile): show stars on the solved screen and level grid`
 
-### Görev 5: İnceleme ve son doğrulama
+### Task 5: İnceleme ve son doğrulama
 
 - [ ] **Adım 1:** `contract-parity-checker` ve `puzzle-integrity-auditor` ajanlarını değişen dosyalarla çalıştır. Bulguları düzelt.
 - [ ] **Adım 2:** `/verify` çalıştır: root type-check, lint, unit; onayla integration; mobilin tamamı. Sonucu raporla.
