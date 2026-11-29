@@ -65,14 +65,23 @@ describe('server environment validation', () => {
       DATABASE_URL: validProductionEnvironment.DATABASE_URL,
       AUTH_SECRET: validProductionEnvironment.AUTH_SECRET,
       AUTH_URL: validProductionEnvironment.AUTH_URL,
-      AUTH_TRUST_HOST: 'true'
+      AUTH_TRUST_HOST: 'true',
+      RATE_LIMIT_TRUSTED_PROXY_HOPS: '1'
     }, 'production')
     expect(env.upstashRedisRestUrl).toBeNull()
     expect(env.sentryDsn).toBeNull()
     expect(env.otelExporterOtlpEndpoint).toBeNull()
     expect(env.posthogApiKey).toBeNull()
     expect(env.syntheticMonitorToken).toBeNull()
-    expect(env.rateLimitTrustedProxyHops).toBe(0)
+    expect(env.rateLimitTrustedProxyHops).toBe(1)
+  })
+
+  it('requires a trusted proxy hop count in production', () => {
+    const { RATE_LIMIT_TRUSTED_PROXY_HOPS: _hops, ...withoutHops } = validProductionEnvironment
+    expect(() => validateServerEnvironment(withoutHops, 'production')).toThrow(/RATE_LIMIT_TRUSTED_PROXY_HOPS must be set/)
+    expect(() => validateServerEnvironment({ ...withoutHops, RATE_LIMIT_TRUSTED_PROXY_HOPS: '0' }, 'production')).toThrow(/RATE_LIMIT_TRUSTED_PROXY_HOPS must be set/)
+    expect(validateServerEnvironment({ ...withoutHops, RATE_LIMIT_TRUSTED_PROXY_HOPS: '1' }, 'production').rateLimitTrustedProxyHops).toBe(1)
+    expect(validateServerEnvironment(withoutHops, 'development').rateLimitTrustedProxyHops).toBe(0)
   })
 
   it('ignores stale Redis credentials unless enabled explicitly', () => {

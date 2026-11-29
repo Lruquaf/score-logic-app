@@ -243,6 +243,9 @@ export function validateServerEnvironment(
 
   if (rateLimitTrustedProxyHops === null) {
     issues.push('RATE_LIMIT_TRUSTED_PROXY_HOPS must be an integer between 0 and 5.')
+  } else if (isProduction && (!configuredTrustedProxyHops || rateLimitTrustedProxyHops < 1)) {
+    // Without a trusted hop every client shares one auth rate-limit bucket.
+    issues.push('RATE_LIMIT_TRUSTED_PROXY_HOPS must be set to the proxy hop count (1 on Railway) in production.')
   }
 
   if (nativeMinAppVersion && !/^\d+\.\d+\.\d+$/.test(nativeMinAppVersion)) {
