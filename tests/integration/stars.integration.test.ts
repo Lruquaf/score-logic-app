@@ -28,7 +28,7 @@ describe('stars on solved attempts (PostgreSQL)', () => {
   async function command(type: string, payload: unknown, baseRevision: number, commandId = randomUUID()) {
     const response = await nativePuzzleCommand(request(`/api/v1/puzzles/${puzzle.id}/commands`, { type, payload, baseRevision, commandId }), puzzle.id)
     const body = await response.json()
-    expect(response.status).toBe(200)
+    expect(response.status, `${type}: ${JSON.stringify(body.error)}`).toBe(200)
     puzzleCommandResponseSchema.parse(body)
     return body.data as { revision: number; result: { progress: any; attempt?: { id: string } } }
   }
@@ -66,17 +66,17 @@ describe('stars on solved attempts (PostgreSQL)', () => {
   it('awards 3 stars for a quick hintless solve, keeps the best after a weaker replay, and gives a revealed attempt none', async () => {
     const first = await command('attempt', { kind: 'STANDARD', forceNew: false }, 0)
     const submitId = randomUUID()
-    const solved = await command('submit', { attemptId: first.result.attempt!.id, inputs: answer() }, first.revision, submitId)
+    const solved = await command('submit', { attemptId: first.result.attempt!.id, inputs: answer(), timeTakenSec: 0 }, first.revision, submitId)
     expect(solved.result.progress.currentAttempt.stars).toBe(3)
     expect(solved.result.progress.bestStars).toBe(3)
     // An idempotent retry of the same submit returns the same receipt and does not recompute anything.
-    expect(await command('submit', { attemptId: first.result.attempt!.id, inputs: answer() }, first.revision, submitId)).toEqual(solved)
+    expect(await command('submit', { attemptId: first.result.attempt!.id, inputs: answer(), timeTakenSec: 0 }, first.revision, submitId)).toEqual(solved)
 
     const replay = await command('attempt', { kind: 'REPLAY', forceNew: true }, solved.revision)
     const replayId = replay.result.progress.currentAttempt.id
     // Three hints' worth on the replay (set directly: the rule only reads the count).
     await prisma.puzzleAttempt.update({ where: { id: replayId }, data: { hintsUsed: 3 } })
-    const weaker = await command('submit', { attemptId: replayId, inputs: answer() }, replay.revision)
+    const weaker = await command('submit', { attemptId: replayId, inputs: answer(), timeTakenSec: 0 }, replay.revision)
     expect(weaker.result.progress.currentAttempt.stars).toBe(1)
     expect(weaker.result.progress.bestStars).toBe(3)
 
@@ -95,7 +95,7 @@ describe('stars on solved attempts (PostgreSQL)', () => {
     try {
       const old = await (await getProgress(request('/api/v1/user/progress'))).json()
       expect(old.data.progress.entries.find((entry: { puzzleId: string }) => entry.puzzleId === puzzle.id)).not.toHaveProperty('bestStars')
-      const replayed = await command('submit', { attemptId: first.result.attempt!.id, inputs: answer() }, first.revision, submitId)
+      const replayed = await command('submit', { attemptId: first.result.attempt!.id, inputs: answer(), timeTakenSec: 0 }, first.revision, submitId)
       expect(replayed.result.progress).not.toHaveProperty('bestStars')
       expect(replayed.result.progress.currentAttempt).not.toHaveProperty('stars')
     } finally { contract['x-scorelogic-contract'] = '1.4' }
