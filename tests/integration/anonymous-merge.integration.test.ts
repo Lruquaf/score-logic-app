@@ -202,6 +202,10 @@ describe('anonymous merge integration', () => {
           status: 'ACTIVE',
           startedAt: new Date('2026-07-29T09:00:00.000Z'),
           lastEventAt: new Date('2026-07-29T09:01:00.000Z'),
+          // Paused active-play attempt: its official time is the banked 75 s,
+          // not the months of wall clock since it started.
+          timingMode: 'ACTIVE',
+          elapsedTimeSec: 75,
           currentState: asJson({
             ...sampleProgressState,
             puzzleId: DRAFT_PUZZLE_ID,
@@ -437,7 +441,9 @@ describe('anonymous merge integration', () => {
         where: { id: realActiveAttemptId }
       })
     ).resolves.toMatchObject({
-      status: 'ABANDONED'
+      status: 'ABANDONED',
+      elapsedTimeSec: 75,
+      activeSince: null
     })
     await expect(
       prisma.attemptEvent.findFirstOrThrow({

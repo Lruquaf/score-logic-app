@@ -2,29 +2,38 @@ import { recoverNativeDeletion } from '@/lib/auth/native/deletion'
 import { NextRequest } from 'next/server'
 
 import { readBoundedJson } from '@/lib/api/body'
-import { adaptLegacyResponse, v1Caught, v1Error, v1Success } from '@/lib/api/v1'
+import {
+  ACTIVE_TIMING_CONTRACT, adaptLegacyResponse, supportsActiveTiming, v1Caught, v1Error, v1Success, withClientContract
+} from '@/lib/api/v1'
 import { ANON_COOKIE, getOptionalRequestUser } from '@/lib/auth/anonymous'
 import { requireNativeRequest } from '@/lib/auth/native/request'
 import {
   authenticateNative, createNativeGuest, deleteNativeUser, NativeAuthError,
   refreshNativeSession, revokeNativeSession, revokeNativeRefreshToken
 } from '@/lib/auth/native/service'
-import { enforceRateLimit, getAuthClientIdentifier, RATE_LIMIT_RULES } from '@/lib/security/rate-limit'
+import { enforceRateLimit, getAuthClientIdentifier, hashIdentifier, RATE_LIMIT_RULES } from '@/lib/security/rate-limit'
 import {
   commandPayloadHash, currentMutationReceipt, findCommandReceipt, runNativeCommand
 } from '@/lib/services/puzzle-mutations'
 import {
   commandIdSchema, deleteAccountRequestSchema, nativeGuestRequestSchema, nativeLoginRequestSchema,
   nativeLogoutRequestSchema, nativeRefreshRequestSchema, nativeRegisterRequestSchema,
-  nativeSessionDataSchema, puzzleCommandResultSchema, puzzleCommandSchema, puzzleIdSchema
+  nativeSessionDataSchema, puzzleCommandResultSchema, puzzleCommandSchema, puzzleIdSchema,
+  setUsernameDataSchema, setUsernameRequestSchema, usernameAvailabilitySchema
 } from '@/packages/contracts/src'
+import { setAccountUsername, usernameAvailability } from '@/lib/services/account-username'
 import { POST as attempt } from '@/lib/services/puzzle-handlers/attempt'
 import { PUT as progress } from '@/lib/services/puzzle-handlers/progress'
 import { POST as hint } from '@/lib/services/puzzle-handlers/hint'
 import { POST as submit } from '@/lib/services/puzzle-handlers/submit'
 import { POST as reveal } from '@/lib/services/puzzle-handlers/answer'
+import { pause, resume } from '@/lib/services/puzzle-handlers/timing'
 
-export async function nativeAuthAction(request: NextRequest, action: string) {
+export function nativeAuthAction(request: NextRequest, action: string) {
+  // Shaped for the client's declared contract like every other v1 response (contract 1.4 adds `user.username`).
+  return withClientContract(request, () => runAuthAction(request, action))
+}
+async function runAuthAction(request: NextRequest, action: string) {
   try {
     const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: getAuthClientIdentifier(request) })
     if (limit.response) return await adaptLegacyResponse(limit.response)
@@ -45,11 +54,20 @@ export async function nativeAuthAction(request: NextRequest, action: string) {
   } catch (error) { return v1Caught(error, `Native auth ${action}`) }
 }
 
-export async function nativePuzzleCommand(request: NextRequest, rawPuzzleId: string) {
+export function nativePuzzleCommand(request: NextRequest, rawPuzzleId: string) {
+  return withClientContract(request, () => runPuzzleCommand(request, rawPuzzleId))
+}
+async function runPuzzleCommand(request: NextRequest, rawPuzzleId: string) {
   try {
     const principal = await requireNativeRequest(request)
     const puzzleId = puzzleIdSchema.parse(rawPuzzleId)
     const command = puzzleCommandSchema.parse(await readBoundedJson(request, 65_536))
+    if ((command.type === 'resume' || command.type === 'pause') && !supportsActiveTiming(request)) {
+      // Only clients that can parse ACTIVE attempts may opt an attempt into it.
+      return v1Error(400, 'BAD_REQUEST', `This command requires X-ScoreLogic-Contract: ${ACTIVE_TIMING_CONTRACT} or newer.`, {
+        reason: 'CONTRACT_VERSION_REQUIRED', requiredContract: ACTIVE_TIMING_CONTRACT
+      })
+    }
     if (command.type === 'hint' && command.payload.requestId && command.payload.requestId !== command.commandId) {
       return v1Error(400, 'BAD_REQUEST', 'The hint request id must match its command id.')
     }
@@ -67,7 +85,7 @@ export async function nativePuzzleCommand(request: NextRequest, rawPuzzleId: str
         method: command.type === 'progress' ? 'PUT' : 'POST', headers,
         body: JSON.stringify(payload)
       })
-      const handlers = { attempt, progress, hint, submit, reveal }
+      const handlers = { attempt, progress, hint, submit, reveal, resume, pause }
       const response = await handlers[command.type](adaptedRequest, { params: Promise.resolve({ id: puzzleId }) })
       // A concurrent retry can encounter the terminal-state precheck after the
       // first transaction committed. Its durable receipt still takes priority.
@@ -78,7 +96,10 @@ export async function nativePuzzleCommand(request: NextRequest, rawPuzzleId: str
   } catch (error) { return v1Caught(error, 'Native puzzle command') }
 }
 
-export async function nativeCommandReceipt(request: NextRequest, rawPuzzleId: string, rawCommandId: string) {
+export function nativeCommandReceipt(request: NextRequest, rawPuzzleId: string, rawCommandId: string) {
+  return withClientContract(request, () => readCommandReceipt(request, rawPuzzleId, rawCommandId))
+}
+async function readCommandReceipt(request: NextRequest, rawPuzzleId: string, rawCommandId: string) {
   try {
     const principal = await requireNativeRequest(request)
     const puzzleId = puzzleIdSchema.parse(rawPuzzleId)
@@ -131,4 +152,37 @@ export async function deleteAccount(request: NextRequest) {
     if (proof) { try { const recovered = await recoverNativeDeletion(proof); if (recovered) return v1Success(recovered) } catch (recoveryError) { return v1Caught(recoveryError, 'Account deletion recovery') } }
     return v1Caught(error, 'Account deletion')
   }
+}
+
+/**
+ * Rate-limit keys for the username endpoints. Checks count per client (a new guest session must not buy a new bucket,
+ * or names could be enumerated); changes count per account in their own bucket. User ids are hashed, never raw.
+ */
+export function usernameLimitKey(kind: 'check' | 'change', request: NextRequest, userId: string) {
+  return kind === 'check' ? `username-check:${getAuthClientIdentifier(request)}` : `username-change:${hashIdentifier(userId)}`
+}
+
+/** GET /api/v1/account/username?name= — availability for the sign-up and change forms (any native session, guests too). */
+export function checkUsername(request: NextRequest) {
+  return withClientContract(request, async () => {
+    try {
+      const principal = await requireNativeRequest(request)
+      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: usernameLimitKey('check', request, principal.userId) })
+      if (limit.response) return await adaptLegacyResponse(limit.response)
+      return v1Success(usernameAvailabilitySchema.parse(await usernameAvailability(principal, request.nextUrl.searchParams.get('name') ?? '')))
+    } catch (error) { return v1Caught(error, 'Native username check') }
+  })
+}
+
+/** POST /api/v1/account/username — set or change the account's username. */
+export function changeUsername(request: NextRequest) {
+  return withClientContract(request, async () => {
+    try {
+      const principal = await requireNativeRequest(request)
+      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: usernameLimitKey('change', request, principal.userId) })
+      if (limit.response) return await adaptLegacyResponse(limit.response)
+      const body = setUsernameRequestSchema.parse(await readBoundedJson(request, 1_024))
+      return v1Success(setUsernameDataSchema.parse(await setAccountUsername(principal, body.username)))
+    } catch (error) { return v1Caught(error, 'Native username change') }
+  })
 }

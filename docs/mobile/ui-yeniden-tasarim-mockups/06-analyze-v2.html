@@ -1,0 +1,104 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>analyze-v2</title><style>body{margin:0;padding:24px;background:#f4f4f1;font-family:system-ui,sans-serif;color:#222}.subtitle{color:#666}</style></head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+.phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.pcol{display:flex;flex-direction:column;gap:10px;align-items:center}
+.phone{width:320px;height:600px;border-radius:36px;overflow:hidden;position:relative;font-family:Figtree,system-ui,sans-serif;box-shadow:0 0 0 8px #1b1f1c,0 18px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;background:#EEF4EA;color:#142E24}
+.phone *{box-sizing:border-box}
+.num{font-variant-numeric:tabular-nums}
+.sb{height:26px;font-size:11px;font-weight:600;display:flex;justify-content:space-between;padding:6px 22px 0}
+.cap{max-width:320px;font-size:13px;line-height:1.45;color:#888;text-align:left}
+.pick{font-family:Figtree,system-ui;font-size:15px;font-weight:700;padding:8px 18px;border-radius:999px;border:2px solid #174B36;background:#fff;color:#174B36;cursor:pointer}
+.pick.selected{background:#174B36;color:#fff}
+.hd{display:flex;align-items:center;gap:10px;padding:6px 16px 8px}
+.back{width:34px;height:34px;border-radius:12px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 2px rgba(20,46,36,.12);font-weight:700}
+.ttl{flex:1}.ttl b{display:block;font-size:17px}.ttl span{font-size:11px;color:#58675D}
+.more{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;color:#58675D;font-weight:800}
+.strip{margin:0 12px 10px;background:linear-gradient(180deg,#1C543D,#123A2A);border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px;box-shadow:0 6px 14px rgba(23,75,54,.25)}
+.strip div{text-align:center}.strip small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}
+.strip b{font-size:22px;font-weight:800;color:#D1EB9B}.strip div+div{border-left:1px solid rgba(209,235,155,.15)}
+.sec{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#58675D;letter-spacing:.05em;padding:12px 18px 6px}
+.fx{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.08);overflow:hidden}
+.row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid #EEF3EC}
+.row:first-child{border-top:0}.tm{font-size:13px;font-weight:600}.tm.r{text-align:right}
+.sc{display:flex;gap:4px;align-items:center}.dot{width:6px;height:2px;background:#9AB394}
+.cell{width:40px;height:46px;border-radius:11px;display:grid;place-items:center;font-size:21px;font-weight:800;background:#fff;border:1.5px solid #B9CDB4;border-bottom-width:4px;color:#142E24}
+.cell.empty{color:#9AB394}.cell.given{background:#174B36;color:#D1EB9B;border-color:#0E2E21}
+.cell.on{border-color:#307449;background:#F4FBEF;box-shadow:0 0 0 4px rgba(48,116,73,.15)}
+
+/* T0 current (for reference) */
+.t0{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden}
+.t0 .th{background:#174B36;color:#cfe6c4;font-size:10px;font-weight:700;letter-spacing:.06em;display:grid;grid-template-columns:1.6fr repeat(6,1fr);padding:7px 12px}
+.t0 .tr{display:grid;grid-template-columns:1.6fr repeat(6,1fr);padding:6px 12px;font-size:12.5px;border-top:1px solid #EEF3EC}
+.t0 .tr span:last-child{font-weight:800;color:#174B36}
+
+/* T1 rank badges + lime PTS pills, quiet header */
+.t1{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden;padding:4px 0 6px}
+.t1 .th,.t1 .tr{display:grid;grid-template-columns:2fr repeat(5,.85fr) 1.1fr;align-items:center;padding:4px 10px 4px 10px}
+.t1 .th{font-size:9.5px;color:#7C8C80;font-weight:700;letter-spacing:.08em;padding-bottom:5px;border-bottom:1px solid #EEF3EC}
+.t1 .th span,.t1 .tr span{text-align:center}.t1 .th span:first-child,.t1 .tr span:first-child{text-align:left}
+.t1 .tr{font-size:12.5px;font-weight:500;padding-top:5px;padding-bottom:5px}
+.t1 .tr:nth-child(odd){background:#F6FAF3}
+.t1 .rk{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:7px;background:#174B36;color:#D1EB9B;font-size:11px;font-weight:800;margin-right:7px}
+.t1 .tr b{font-weight:700}
+.t1 .pts{justify-self:center;min-width:30px;padding:2px 0;border-radius:8px;background:#174B36;color:#D1EB9B;font-weight:800;text-align:center}
+
+/* T2 dark PTS column like scoreboard */
+.t2{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden;position:relative}
+.t2 .col{position:absolute;right:0;top:0;bottom:0;width:46px;background:linear-gradient(180deg,#1C543D,#123A2A)}
+.t2 .th,.t2 .tr{position:relative;display:grid;grid-template-columns:2fr repeat(5,.85fr) 46px;align-items:center;padding:0 0 0 12px}
+.t2 .th{font-size:9.5px;color:#7C8C80;font-weight:700;letter-spacing:.08em;height:26px}
+.t2 .th span:last-child{color:#8FBF8A}
+.t2 .th span,.t2 .tr span{text-align:center}.t2 .th span:first-child,.t2 .tr span:first-child{text-align:left}
+.t2 .tr{font-size:12.5px;height:30px;border-top:1px solid #EEF3EC}
+.t2 .tr span:last-child{color:#D1EB9B;font-weight:800;font-size:14px}
+.t2 .rk{color:#7C8C80;font-weight:700;margin-right:6px}
+.t2 .tr b{font-weight:700}
+
+/* T3 merged: strip is the table's header (one scoreboard unit) */
+.t3{margin:0 12px;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(23,75,54,.16)}
+.t3 .top{background:linear-gradient(180deg,#1C543D,#123A2A);display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px 6px}
+.t3 .top div{text-align:center}.t3 .top small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}
+.t3 .top b{font-size:21px;font-weight:800;color:#D1EB9B}.t3 .top div+div{border-left:1px solid rgba(209,235,155,.15)}
+.t3 .th{background:#123A2A;color:#8FBF8A;font-size:9.5px;font-weight:700;letter-spacing:.08em;display:grid;grid-template-columns:2fr repeat(5,.85fr) 1fr;padding:5px 12px 6px;border-top:1px solid rgba(209,235,155,.12)}
+.t3 .tr{background:#fff;display:grid;grid-template-columns:2fr repeat(5,.85fr) 1fr;padding:6px 12px;font-size:12.5px;border-top:1px solid #EEF3EC;align-items:center}
+.t3 .th span,.t3 .tr span{text-align:center}.t3 .th span:first-child,.t3 .tr span:first-child{text-align:left}
+.t3 .tr span:last-child{font-weight:800;color:#174B36}
+.t3 .rk{color:#307449;font-weight:800;margin-right:6px}
+
+.phone{height:720px}.phone>*{flex-shrink:0}.phone>.fxs{flex-shrink:1;min-height:0}.phone .sec{padding-top:8px}.phone .row{padding:6px 12px}
+.fxs{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.08);overflow:hidden}
+.cand{display:grid;grid-template-columns:repeat(3,1fr);font-size:9.5px;font-weight:700;color:#307449;line-height:1.15;padding:3px;align-content:center;justify-items:center}
+.cell.pc{background:#F7FBF4;border-style:dashed;border-bottom-style:solid}
+.dock{margin-top:auto;background:#FCFEFA;border-top:1px solid #DCE7D8;padding:8px 10px 16px;box-shadow:0 -6px 16px rgba(23,75,54,.06)}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.tool{height:44px;border-radius:12px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#174B36;box-shadow:0 2px 0 #D3E2CE;gap:1px}
+.tool svg{width:18px;height:18px}
+.tool.on{background:#307449;color:#fff;box-shadow:0 2px 0 #1F5534}
+.tool.ck{background:#174B36;color:#fff;box-shadow:0 2px 0 #0B2419}
+.pad{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.key{height:44px;border-radius:12px;background:#E9F2E5;display:grid;place-items:center;font-size:19px;font-weight:800;color:#142E24;border-bottom:3px solid #C9DBC3}
+.key.sel{background:#307449;color:#fff;border-color:#1F5534}
+.key.sm{font-size:12px}
+.mode{font-size:10.5px;font-weight:800;color:#307449;text-align:center;margin:-2px 0 6px;letter-spacing:.05em}
+.t3 .tr.an span{line-height:1.05}
+.an small{display:block;font-size:8.5px;color:#7C8C80;font-weight:600}
+.lft{color:#174B36;font-weight:800}
+.ovf{color:#9B382F;font-weight:800}
+.sat{display:flex;align-items:center;gap:8px;background:#E9F2E5;padding:7px 12px;font-size:12px;font-weight:700;color:#174B36}
+.sat i{width:18px;height:18px;border-radius:50%;background:#307449;color:#fff;font-style:normal;display:grid;place-items:center;font-size:11px}
+.stale{position:relative}
+.stale .veil{position:absolute;inset:0;background:rgba(252,254,250,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;backdrop-filter:blur(1px)}
+.stale .veil b{font-size:14px}
+.stale .veil span{background:#174B36;color:#fff;border-radius:12px;padding:9px 14px;font-weight:800;font-size:13px;box-shadow:0 2px 0 #0B2419}
+
+.ac{position:relative;display:inline-grid;place-items:center;width:30px;height:26px;justify-self:center}
+.ac .tg{font-size:14px;font-weight:700;color:#142E24}
+.ac.ch .tg{color:#8A9A8E}
+.ac.ch::before{content:"";position:absolute;left:5px;right:5px;top:50%;height:2px;background:#C0392B;transform:rotate(-28deg);border-radius:2px}
+.ac .nw{position:absolute;top:-5px;right:-5px;font-size:10px;font-weight:800;color:#9B382F;background:#FBF1EF;border-radius:6px;padding:0 3px;line-height:13px}
+.ac .nw.z{color:#174B36;background:#D6E8CF}
+.t3 .tr.an2{padding-top:8px;padding-bottom:8px}
+.t3 .tr.an2>span{text-align:center}.t3 .tr.an2>span:first-child{text-align:left}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid #9AB394;border-top-color:#174B36;display:inline-block;margin-left:auto}
+</style><h2>Analyze Board v2: çizili asıl sayı + sağ üstte yeni değer</h2><p class="subtitle">Otomatik yenilenen analiz; "Board changed" uyarısı ve bulanıklaşma yok.</p><div class="phones"><div class="pcol"><div class="phone"><div class="sb"><span>9:41</span><span>●●● 82%</span></div><div class="hd"><div class="back">‹</div><div class="ttl"><b>Beginner · Level 9</b><span>4 scores given</span></div><div class="more">⋯</div></div><div class="t3"><div class="top num"><div><small>TIME</small><b>04:12</b></div><div><small>FILLED</small><b>3/6</b></div><div><small>HINTS</small><b>0</b></div></div><div class="sat"><i>✓</i>A solution still exists<span class="spin"></span></div><div class="th"><span>CLUB</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>PTS</span></div><div class="tr num an2"><span><i class="rk">1</i><b>UNI</b></span><span><span class="ac ch"><span class="tg">3</span><span class="nw">2</span></span></span><span><span class="ac ch"><span class="tg">2</span><span class="nw">1</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw z">0</span></span></span><span><span class="ac"><span class="tg">0</span></span></span><span><span class="ac ch"><span class="tg">+3</span><span class="nw">+2</span></span></span><span><span class="ac ch"><span class="tg">7</span><span class="nw">4</span></span></span></div><div class="tr num an2"><span><i class="rk">2</i><b>ATH</b></span><span><span class="ac ch"><span class="tg">3</span><span class="nw">2</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw z">0</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw z">0</span></span></span><span><span class="ac"><span class="tg">1</span></span></span><span><span class="ac ch"><span class="tg">+1</span><span class="nw">+2</span></span></span><span><span class="ac ch"><span class="tg">4</span><span class="nw">1</span></span></span></div><div class="tr num an2"><span><i class="rk">3</i><b>NOR</b></span><span><span class="ac ch"><span class="tg">3</span><span class="nw">1</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw z">0</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw z">0</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw">−1</span></span></span><span><span class="ac"><span class="tg">0</span></span></span><span><span class="ac ch"><span class="tg">4</span><span class="nw">3</span></span></span></div><div class="tr num an2"><span><i class="rk">4</i><b>ROV</b></span><span><span class="ac ch"><span class="tg">3</span><span class="nw">2</span></span></span><span><span class="ac"><span class="tg">0</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw z">0</span></span></span><span><span class="ac ch"><span class="tg">2</span><span class="nw">1</span></span></span><span><span class="ac ch"><span class="tg">−4</span><span class="nw">−3</span></span></span><span><span class="ac ch"><span class="tg">1</span><span class="nw z">0</span></span></span></div></div><div class="sec"><span>FIXTURES</span><span>6 MATCHES</span></div><div class="fxs"><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell given num">2</span><span class="dot"></span><span class="cell given num">1</span></span><span class="tm r">Athletic</span></div><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell num">1</span><span class="dot"></span><span class="cell on num">2</span></span><span class="tm r">Rovers</span></div><div class="row"><span class="tm">United</span><span class="sc"><span class="cell empty num">–</span><span class="dot"></span><span class="cell empty num">–</span></span><span class="tm r">Athletic</span></div></div><div class="dock"><div class="tools"><div class="tool on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Analysis</div><div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H9L4 15l9-9 7 7-6 7"/></svg>Erase</div><div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/></svg>Hint</div><div class="tool ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>Check</div></div></div></div><div class="cap"><b>Analyze Board v2.</b> Hücrenin ortasında tablonun asıl sayısı. Girdilerin o sayıyı değiştirdiyse sayı soluklaşır, üstü kırmızı çapraz çizilir, sağ üstte kalan değer yazar (0 olunca yeşil). Aşan değer eksiyle kırmızı kalır (NOR L: −1). Skor girdikçe uygulama analizi kendisi yeniler; tablo hiç bulanıklaşmaz, sadece üstteki satırda küçük bir "güncelleniyor" halkası döner.</div><button class="pick" data-choice="an2" onclick="toggleSelect(this)">Beğendim</button></div></div></body></html>

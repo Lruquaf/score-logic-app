@@ -5,23 +5,32 @@ appId: ${APP_ID}
 - launchApp:
     clearState: false
     stopApp: true
-- assertVisible: "Your next clever move."
-- tapOn:
-    id: "tab-campaign"
-- assertVisible: "Every pack starts at level 1. Solve levels in order within a pack."
-- tapOn: "Open help"
+- assertVisible: "scorelogic"
+- assertVisible: "CAMPAIGN"
+- tapOn: "Account"
+- tapOn: "How to play"
 - assertVisible: "Read the table. Reconstruct the scores."
-- tapOn: "Go back"
-- tapOn:
-    id: "tab-daily"
+- tapOn: "Back"
+- tapOn: "Back"
 - assertVisible: "Daily puzzle"
-- assertVisible: "More"
+# A solved daily has no Play/Review button (its card opens the result), so only drive the board when one is offered.
+- runFlow:
+    when:
+      visible: "Play|Review"
+    commands:
+      - tapOn: "Play|Review"
+      - assertVisible: "Daily · .*"
+      - assertVisible: "More"
 - stopApp
 - launchApp:
     clearState: false
     stopApp: true
-- assertVisible: "Your next clever move."
-- tapOn:
-    id: "tab-daily"
-- assertVisible: "Daily puzzle"
-- assertVisible: "More"
+- assertVisible: "scorelogic"
+# A solved daily has no Play/Review button (its card opens the result), so only drive the board when one is offered.
+- runFlow:
+    when:
+      visible: "Play|Review"
+    commands:
+      - tapOn: "Play|Review"
+      - assertVisible: "Daily · .*"
+      - assertVisible: "More"

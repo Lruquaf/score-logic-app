@@ -15,7 +15,8 @@ export interface Meta {
 export interface Envelope<T> { data: T; meta: Meta }
 export interface SessionData {
   merge?: { sourceUserId: string; targetUserId: string; status: string }
-  user: { id: string; email: string | null; isAnonymous: boolean }
+  /** Contract 1.4 adds `username` (null until chosen); sessions saved by older builds have no field and count as null. */
+  user: { id: string; email: string | null; isAnonymous: boolean; username?: string | null }
   session: { id: string; accessToken: string; refreshToken: string; accessTokenExpiresAt: string; refreshTokenExpiresAt: string }
 }
 export interface Puzzle {
@@ -42,6 +43,12 @@ export interface Attempt {
   hintTypes: string[]
   answerRevealedAt: string | null
   submissionCount: number
+  /** Contract 1.3: ACTIVE = server-measured active play time. `elapsedTimeSec` is the value at the response's meta.serverTime. */
+  timingMode?: string
+  /** Non-null while an ACTIVE segment runs (display may tick locally); null when paused or idle-capped. */
+  activeSince?: string | null
+  /** Contract 1.4: server-awarded stars (1-3) once solved, null otherwise. Never computed on the client. */
+  stars?: number | null
 }
 export interface Snapshot {
   puzzleId: string
@@ -72,6 +79,8 @@ export interface Progress {
   hintsUsed: number
   answerRevealed?: boolean
   completedAt?: string | null
+  /** Contract 1.4: highest stars of the player's solved attempts on this puzzle (0 = none). */
+  bestStars?: number
 }
 export interface PuzzleData { puzzle: Puzzle; progress: Progress | null }
 export interface Draft {
@@ -82,7 +91,9 @@ export interface Draft {
   snapshot: Snapshot
   dirty: boolean
 }
-export type CommandType = 'attempt' | 'progress' | 'hint' | 'submit' | 'reveal'
+export type CommandType = 'attempt' | 'progress' | 'hint' | 'submit' | 'reveal' | 'resume' | 'pause'
+/** Background active-time commands: they never change the board or its revision. */
+export type TimingCommandType = Extract<CommandType, 'resume' | 'pause'>
 export interface Command {
   commandId: string
   type: CommandType

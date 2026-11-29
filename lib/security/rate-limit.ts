@@ -166,7 +166,7 @@ export function resolveTrustedClientIp(forwardedFor: string | null, proxyHops: n
   return isIP(candidate) > 0 || process.env.NODE_ENV === 'test' ? candidate : null
 }
 
-function hashIdentifier(value: string) {
+export function hashIdentifier(value: string) {
   return createHash('sha256').update(value).digest('base64url').slice(0, 32)
 }
 

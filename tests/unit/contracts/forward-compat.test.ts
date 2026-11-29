@@ -12,7 +12,7 @@ const user = { id: 'guest', email: null, isAnonymous: true }
 
 describe('forward-compatible responses', () => {
   it('exposes the contracts version and open enum helpers', () => {
-    expect(CONTRACTS_VERSION).toBe('1.3.0')
+    expect(CONTRACTS_VERSION).toBe('1.5.0')
     expect(openEnum(['a', 'b'] as const).parse('c')).toBe('c')
     expect(openEnum(['a', 'b'] as const).safeParse('').success).toBe(false)
     expect(isKnown(['a', 'b'] as const, 'a')).toBe(true)

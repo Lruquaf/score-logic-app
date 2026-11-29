@@ -7,5 +7,6 @@ module.exports = {
   setupFilesAfterEnv: ['<rootDir>/tests/components/setup.ts'],
   transformIgnorePatterns: ['node_modules/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|expo-.*|@expo(nent)?/.*|@react-navigation/.*|@scorelogic/.*|react-native-.*)/)'],
   moduleNameMapper: { '^(\\.{1,2}/.*)\\.ts$': '$1' },
+  resolver: 'react-native-reanimated/jest/resolver',
   maxWorkers: 2
 }

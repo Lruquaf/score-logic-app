@@ -58,6 +58,7 @@ function mapUserProgressItem(record: {
   timeTakenSec: number | null
   completedAt: Date | null
   updatedAt: Date
+  bestStars: number
   puzzle: {
     id: string
     contentKey: string
@@ -78,6 +79,7 @@ function mapUserProgressItem(record: {
     timeTakenSec: record.timeTakenSec,
     completedAt: record.completedAt?.toISOString() ?? null,
     updatedAt: record.updatedAt.toISOString(),
+    bestStars: record.bestStars,
     puzzle: {
       id: record.puzzle.id,
       contentKey: record.puzzle.contentKey,
@@ -111,6 +113,7 @@ export async function getUserProgressSummary(
     timeTakenSec: true,
     completedAt: true,
     updatedAt: true,
+    bestStars: true,
     puzzle: {
       select: {
         id: true,
@@ -205,6 +208,7 @@ export async function getUserCampaignProgress(
       timeTakenSec: true,
       completedAt: true,
       updatedAt: true,
+      bestStars: true,
       puzzle: {
         select: {
           id: true,

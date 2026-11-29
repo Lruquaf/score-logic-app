@@ -17,7 +17,7 @@ coordinated with the supported client/API version window. A parsed payload is a
 wire shape, not proof of ownership, access, revision, or mathematical correctness;
 those checks remain server-side.
 
-## Forward compatibility (1.3.0)
+## Forward compatibility (1.5.0)
 
 Responses are tolerant, requests are strict. Response schemas use `z.object`
 (unknown fields are stripped, never passed through) and non-structural enums use

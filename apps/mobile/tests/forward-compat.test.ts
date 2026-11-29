@@ -9,6 +9,9 @@ import { hasUnknownCatalogItems, puzzleLabel, terminal, UPDATE_REQUIRED_NOTICE }
 import type { Command, Progress } from '../src/core/types.ts'
 import { clone, envelope, identity, json, origin, progress, puzzle, random, store, vault } from './helpers.ts'
 
+// The controller syncs only once the edit is written on the device (persist().then(scheduleSync)).
+const settleLocalWrite = () => new Promise(resolve => setTimeout(resolve, 0))
+
 async function controllerFor(mutate: (canonical: Progress) => void) {
   const saved = vault(), database = store(), rng = random(), current = puzzle(), canonical = progress(current)
   mutate(canonical)
@@ -54,6 +57,7 @@ test('echoed unknown hint type is sent unchanged in a progress command', async (
   const { controller, commands } = await controllerFor(canonical => { canonical.currentState!.hintTypes = ['explain']; canonical.currentAttempt!.hintTypes = ['explain'] })
   try {
     assert.equal(controller.setScore('m1', 'home', '3'), true)
+    await settleLocalWrite()
     await controller.sync()
     const body = commands.find(command => command.type === 'progress')!
     assert.ok(body)
@@ -81,7 +85,7 @@ test('every request carries the client identity header', async () => {
   await client.call('/one'); await client.call('/two')
   assert.equal(seen.length, 2)
   for (const headers of seen) {
-    assert.equal(headers['X-ScoreLogic-Client'], 'android/0.1.0/1.3.0')
+    assert.equal(headers['X-ScoreLogic-Client'], 'android/0.1.0/1.5.0')
     assert.ok(headers.Authorization)
   }
 })
@@ -109,6 +113,7 @@ test('426 keeps the pending command for the same UUID', async () => {
   await controller.load()
   try {
     controller.setScore('m1', 'home', '3')
+    await settleLocalWrite()
     await controller.sync().catch(() => undefined)
     const first = (await database.commands('guest-one')).map(command => command.body.commandId)
     assert.equal(first.length, 1)

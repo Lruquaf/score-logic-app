@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const API_VERSION = '1' as const
-export const CONTRACTS_VERSION = '1.3.0' as const
+export const CONTRACTS_VERSION = '1.5.0' as const
 export const BUSINESS_TIME_ZONE = 'Europe/Istanbul' as const
 // Storage capacity, not a gameplay duration limit. Legacy wire scores allow 20;
 // the existing player's score editor offers 0–19.

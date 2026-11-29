@@ -1,0 +1,147 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>final-table-v3</title><style>body{margin:0;padding:24px;background:#f4f4f1;font-family:system-ui,sans-serif;color:#222}.subtitle{color:#666}</style></head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+.phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.pcol{display:flex;flex-direction:column;gap:10px;align-items:center}
+.phone{width:320px;height:600px;border-radius:36px;overflow:hidden;position:relative;font-family:Figtree,system-ui,sans-serif;box-shadow:0 0 0 8px #1b1f1c,0 18px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;background:#EEF4EA;color:#142E24}
+.phone *{box-sizing:border-box}
+.num{font-variant-numeric:tabular-nums}
+.sb{height:26px;font-size:11px;font-weight:600;display:flex;justify-content:space-between;padding:6px 22px 0}
+.cap{max-width:320px;font-size:13px;line-height:1.45;color:#888;text-align:left}
+.pick{font-family:Figtree,system-ui;font-size:15px;font-weight:700;padding:8px 18px;border-radius:999px;border:2px solid #174B36;background:#fff;color:#174B36;cursor:pointer}
+.pick.selected{background:#174B36;color:#fff}
+.hd{display:flex;align-items:center;gap:10px;padding:6px 16px 8px}
+.back{width:34px;height:34px;border-radius:12px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 2px rgba(20,46,36,.12);font-weight:700}
+.ttl{flex:1}.ttl b{display:block;font-size:17px}.ttl span{font-size:11px;color:#58675D}
+.more{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;color:#58675D;font-weight:800}
+.strip{margin:0 12px 10px;background:linear-gradient(180deg,#1C543D,#123A2A);border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px;box-shadow:0 6px 14px rgba(23,75,54,.25)}
+.strip div{text-align:center}.strip small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}
+.strip b{font-size:22px;font-weight:800;color:#D1EB9B}.strip div+div{border-left:1px solid rgba(209,235,155,.15)}
+.sec{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#58675D;letter-spacing:.05em;padding:12px 18px 6px}
+.fx{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.08);overflow:hidden}
+.row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid #EEF3EC}
+.row:first-child{border-top:0}.tm{font-size:13px;font-weight:600}.tm.r{text-align:right}
+.sc{display:flex;gap:4px;align-items:center}.dot{width:6px;height:2px;background:#9AB394}
+.cell{width:40px;height:46px;border-radius:11px;display:grid;place-items:center;font-size:21px;font-weight:800;background:#fff;border:1.5px solid #B9CDB4;border-bottom-width:4px;color:#142E24}
+.cell.empty{color:#9AB394}.cell.given{background:#174B36;color:#D1EB9B;border-color:#0E2E21}
+.cell.on{border-color:#307449;background:#F4FBEF;box-shadow:0 0 0 4px rgba(48,116,73,.15)}
+
+/* T0 current (for reference) */
+.t0{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden}
+.t0 .th{background:#174B36;color:#cfe6c4;font-size:10px;font-weight:700;letter-spacing:.06em;display:grid;grid-template-columns:1.6fr repeat(6,1fr);padding:7px 12px}
+.t0 .tr{display:grid;grid-template-columns:1.6fr repeat(6,1fr);padding:6px 12px;font-size:12.5px;border-top:1px solid #EEF3EC}
+.t0 .tr span:last-child{font-weight:800;color:#174B36}
+
+/* T1 rank badges + lime PTS pills, quiet header */
+.t1{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden;padding:4px 0 6px}
+.t1 .th,.t1 .tr{display:grid;grid-template-columns:2fr repeat(5,.85fr) 1.1fr;align-items:center;padding:4px 10px 4px 10px}
+.t1 .th{font-size:9.5px;color:#7C8C80;font-weight:700;letter-spacing:.08em;padding-bottom:5px;border-bottom:1px solid #EEF3EC}
+.t1 .th span,.t1 .tr span{text-align:center}.t1 .th span:first-child,.t1 .tr span:first-child{text-align:left}
+.t1 .tr{font-size:12.5px;font-weight:500;padding-top:5px;padding-bottom:5px}
+.t1 .tr:nth-child(odd){background:#F6FAF3}
+.t1 .rk{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:7px;background:#174B36;color:#D1EB9B;font-size:11px;font-weight:800;margin-right:7px}
+.t1 .tr b{font-weight:700}
+.t1 .pts{justify-self:center;min-width:30px;padding:2px 0;border-radius:8px;background:#174B36;color:#D1EB9B;font-weight:800;text-align:center}
+
+/* T2 dark PTS column like scoreboard */
+.t2{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden;position:relative}
+.t2 .col{position:absolute;right:0;top:0;bottom:0;width:46px;background:linear-gradient(180deg,#1C543D,#123A2A)}
+.t2 .th,.t2 .tr{position:relative;display:grid;grid-template-columns:2fr repeat(5,.85fr) 46px;align-items:center;padding:0 0 0 12px}
+.t2 .th{font-size:9.5px;color:#7C8C80;font-weight:700;letter-spacing:.08em;height:26px}
+.t2 .th span:last-child{color:#8FBF8A}
+.t2 .th span,.t2 .tr span{text-align:center}.t2 .th span:first-child,.t2 .tr span:first-child{text-align:left}
+.t2 .tr{font-size:12.5px;height:30px;border-top:1px solid #EEF3EC}
+.t2 .tr span:last-child{color:#D1EB9B;font-weight:800;font-size:14px}
+.t2 .rk{color:#7C8C80;font-weight:700;margin-right:6px}
+.t2 .tr b{font-weight:700}
+
+/* T3 merged: strip is the table's header (one scoreboard unit) */
+.t3{margin:0 12px;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(23,75,54,.16)}
+.t3 .top{background:linear-gradient(180deg,#1C543D,#123A2A);display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px 6px}
+.t3 .top div{text-align:center}.t3 .top small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}
+.t3 .top b{font-size:21px;font-weight:800;color:#D1EB9B}.t3 .top div+div{border-left:1px solid rgba(209,235,155,.15)}
+.t3 .th{background:#123A2A;color:#8FBF8A;font-size:9.5px;font-weight:700;letter-spacing:.08em;display:grid;grid-template-columns:2fr repeat(5,.85fr) 1fr;padding:5px 12px 6px;border-top:1px solid rgba(209,235,155,.12)}
+.t3 .tr{background:#fff;display:grid;grid-template-columns:2fr repeat(5,.85fr) 1fr;padding:6px 12px;font-size:12.5px;border-top:1px solid #EEF3EC;align-items:center}
+.t3 .th span,.t3 .tr span{text-align:center}.t3 .th span:first-child,.t3 .tr span:first-child{text-align:left}
+.t3 .tr span:last-child{font-weight:800;color:#174B36}
+.t3 .rk{color:#307449;font-weight:800;margin-right:6px}
+</style>
+
+<h2>Final Table: skorbord şeridinden ilhamla üç revize</h2>
+<p class="subtitle">Hepsinde aynı koyu şerit, maç listesi ve hücreler duruyor; sadece tablo değişiyor. Hedef: tablo daha "oyun" gibi dursun ama skor girdiğin alanın önüne geçmesin.</p>
+
+<div class="phones">
+
+<div class="pcol">
+<div class="phone">
+  <div class="sb"><span>9:41</span><span>●●● 82%</span></div>
+  <div class="hd"><div class="back">‹</div><div class="ttl"><b>Daily puzzle</b><span>20 Nov · Medium</span></div><div class="more">⋯</div></div>
+  <div class="strip num"><div><small>TIME</small><b>01:38</b></div><div><small>FILLED</small><b>3/6</b></div><div><small>HINTS</small><b>0</b></div></div>
+  <div class="t1">
+    <div class="th"><span>CLUB</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>PTS</span></div>
+    <div class="tr num"><span><i class="rk">1</i><b>UNI</b></span><span>3</span><span>2</span><span>1</span><span>0</span><span>+3</span><span class="pts">7</span></div>
+    <div class="tr num"><span><i class="rk">2</i><b>ATH</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>+1</span><span class="pts">4</span></div>
+    <div class="tr num"><span><i class="rk">3</i><b>NOR</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>0</span><span class="pts">4</span></div>
+    <div class="tr num"><span><i class="rk">4</i><b>ROV</b></span><span>3</span><span>0</span><span>1</span><span>2</span><span>−4</span><span class="pts">1</span></div>
+  </div>
+  <div class="sec"><span>FIXTURES</span><span>6 MATCHES</span></div>
+  <div class="fx">
+    <div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell given num">2</span><span class="dot"></span><span class="cell given num">1</span></span><span class="tm r">Athletic</span></div>
+    <div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell num">1</span><span class="dot"></span><span class="cell on empty num">–</span></span><span class="tm r">Rovers</span></div>
+    <div class="row"><span class="tm">United</span><span class="sc"><span class="cell empty num">–</span><span class="dot"></span><span class="cell empty num">–</span></span><span class="tm r">Athletic</span></div>
+  </div>
+</div>
+<div class="cap"><b>T1 · Sıra rozetleri + puan hapları.</b> Koyu başlık bandı kalktı, yerine sakin gri başlık. Sıra numaraları ve PTS, şeritteki gibi koyu yeşil zemin üzerinde açık yeşil. Satırlar hafif zebra.</div>
+<button class="pick" data-choice="t1" onclick="toggleSelect(this)">T1'i seç</button>
+</div>
+
+<div class="pcol">
+<div class="phone">
+  <div class="sb"><span>9:41</span><span>●●● 82%</span></div>
+  <div class="hd"><div class="back">‹</div><div class="ttl"><b>Daily puzzle</b><span>20 Nov · Medium</span></div><div class="more">⋯</div></div>
+  <div class="strip num"><div><small>TIME</small><b>01:38</b></div><div><small>FILLED</small><b>3/6</b></div><div><small>HINTS</small><b>0</b></div></div>
+  <div class="t2">
+    <div class="col"></div>
+    <div class="th"><span>CLUB</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>PTS</span></div>
+    <div class="tr num"><span><i class="rk">1</i><b>UNI</b></span><span>3</span><span>2</span><span>1</span><span>0</span><span>+3</span><span>7</span></div>
+    <div class="tr num"><span><i class="rk">2</i><b>ATH</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>+1</span><span>4</span></div>
+    <div class="tr num"><span><i class="rk">3</i><b>NOR</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>0</span><span>4</span></div>
+    <div class="tr num"><span><i class="rk">4</i><b>ROV</b></span><span>3</span><span>0</span><span>1</span><span>2</span><span>−4</span><span>1</span></div>
+  </div>
+  <div class="sec"><span>FIXTURES</span><span>6 MATCHES</span></div>
+  <div class="fx">
+    <div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell given num">2</span><span class="dot"></span><span class="cell given num">1</span></span><span class="tm r">Athletic</span></div>
+    <div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell num">1</span><span class="dot"></span><span class="cell on empty num">–</span></span><span class="tm r">Rovers</span></div>
+    <div class="row"><span class="tm">United</span><span class="sc"><span class="cell empty num">–</span><span class="dot"></span><span class="cell empty num">–</span></span><span class="tm r">Athletic</span></div>
+  </div>
+</div>
+<div class="cap"><b>T2 · Skorbord puan sütunu.</b> Tablo beyaz ve sade; sadece PTS sütunu baştan sona koyu yeşil bir şerit, rakamlar açık yeşil. Göz önce puanlara gider, gerisi geri planda kalır.</div>
+<button class="pick" data-choice="t2" onclick="toggleSelect(this)">T2'yi seç</button>
+</div>
+
+<div class="pcol">
+<div class="phone">
+  <div class="sb"><span>9:41</span><span>●●● 82%</span></div>
+  <div class="hd"><div class="back">‹</div><div class="ttl"><b>Daily puzzle</b><span>20 Nov · Medium</span></div><div class="more">⋯</div></div>
+  <div class="t3">
+    <div class="top num"><div><small>TIME</small><b>01:38</b></div><div><small>FILLED</small><b>3/6</b></div><div><small>HINTS</small><b>0</b></div></div>
+    <div class="th"><span>CLUB</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>PTS</span></div>
+    <div class="tr num"><span><i class="rk">1</i><b>UNI</b></span><span>3</span><span>2</span><span>1</span><span>0</span><span>+3</span><span>7</span></div>
+    <div class="tr num"><span><i class="rk">2</i><b>ATH</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>+1</span><span>4</span></div>
+    <div class="tr num"><span><i class="rk">3</i><b>NOR</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>0</span><span>4</span></div>
+    <div class="tr num"><span><i class="rk">4</i><b>ROV</b></span><span>3</span><span>0</span><span>1</span><span>2</span><span>−4</span><span>1</span></div>
+  </div>
+  <div class="sec"><span>FIXTURES</span><span>6 MATCHES</span></div>
+  <div class="fx">
+    <div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell given num">2</span><span class="dot"></span><span class="cell given num">1</span></span><span class="tm r">Athletic</span></div>
+    <div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell num">1</span><span class="dot"></span><span class="cell on empty num">–</span></span><span class="tm r">Rovers</span></div>
+    <div class="row"><span class="tm">United</span><span class="sc"><span class="cell empty num">–</span><span class="dot"></span><span class="cell empty num">–</span></span><span class="tm r">Athletic</span></div>
+    <div class="row"><span class="tm">Rovers</span><span class="sc"><span class="cell empty num">–</span><span class="dot"></span><span class="cell empty num">–</span></span><span class="tm r">United</span></div>
+  </div>
+</div>
+<div class="cap"><b>T3 · Tek skorbord bloğu.</b> Şerit ve tablo birleşiyor: göstergeler tablonun koyu başlığı oluyor, satırlar beyaz. Tek bir "skorbord" nesnesi; dikeyde yer kazandırıyor (bir maç satırı daha görünüyor).</div>
+<button class="pick" data-choice="t3" onclick="toggleSelect(this)">T3'ü seç</button>
+</div>
+
+</div>
+</body></html>

@@ -29,6 +29,8 @@ export interface UserProgressSummaryItem {
   timeTakenSec: number | null
   completedAt: string | null
   updatedAt: string
+  /** Contract 1.4: highest stars of the player's solved attempts, 0 when none. */
+  bestStars?: number
   puzzle: {
     id: string
     contentKey: string

@@ -4,9 +4,12 @@ import {
   apiErrorEnvelopeSchema, apiMetaSchema, businessDateSchema, deleteAccountRequestSchema,
   nativeGuestRequestSchema, nativeLoginRequestSchema, nativeRegisterRequestSchema,
   nativeSessionResponseSchema, puzzleCommandSchema, puzzleCommandResponseSchema,
-  puzzlePublicSchema, puzzleResponseSchema
+  puzzleAttemptSummarySchema, puzzlePublicSchema, puzzleResponseSchema, userProgressItemSchema
 } from '@/packages/contracts/src'
 import { stripPuzzleSolution } from '@/lib/db/mappers/puzzle'
+import { puzzleProgressEnvelopeSchema } from '@/packages/contracts/src/game'
+import { nativeUserSchema, setUsernameDataSchema, setUsernameRequestSchema, usernameAvailabilitySchema, usernameSchema } from '@/packages/contracts/src/auth'
+import { legacyAttemptSummarySchema, legacyCommandResultSchema } from './legacy-contract-1.2'
 import { sampleDailyPuzzlePrivate, sampleDailyPuzzlePublic, sampleProgressEnvelope, sampleProgressState } from '@/lib/fixtures/samplePuzzle'
 
 const commandId = '00000000-0000-4000-8000-000000000001'
@@ -90,5 +93,92 @@ describe('public mobile contracts', () => {
       expect(imports.every((specifier) => specifier === 'zod' || /^\.\/[\w-]+$/.test(specifier)), name).toBe(true)
       expect(source, name).not.toMatch(/@prisma|@\/|process\.env|server-only/)
     }
+  })
+
+  describe('username (contract 1.4, additive)', () => {
+    const user = { id: 'account-one', email: 'player@example.invalid', isAnonymous: false }
+    it('formats usernames: trimmed, 3-20 letters, digits or underscore', () => {
+      expect(usernameSchema.parse('  Star_1 ')).toBe('Star_1')
+      for (const bad of ['ab', 'a'.repeat(21), 'star-1', 'stär', 'a b']) expect(usernameSchema.safeParse(bad).success).toBe(false)
+    })
+    it('accepts users with or without a username and strips unknown fields (contract 1.5)', () => {
+      expect(nativeUserSchema.parse(user)).toEqual(user)
+      expect(nativeUserSchema.parse({ ...user, username: null }).username).toBeNull()
+      expect(nativeUserSchema.parse({ ...user, username: 'Star_1' }).username).toBe('Star_1')
+      expect(nativeUserSchema.parse({ ...user, nickname: 'x' })).not.toHaveProperty('nickname')
+    })
+    it('validates availability answers and the change request and result', () => {
+      expect(usernameAvailabilitySchema.parse({ available: false, reason: 'TAKEN' })).toEqual({ available: false, reason: 'TAKEN' })
+      // Contract 1.5: a newer rejection reason is kept as a string, never mapped to a known one.
+      expect(usernameAvailabilitySchema.parse({ available: false, reason: 'MAYBE' }).reason).toBe('MAYBE')
+      expect(setUsernameRequestSchema.safeParse({ username: 'Star_1', userId: 'forged' }).success).toBe(false)
+      expect(setUsernameDataSchema.parse({ user: { ...user, username: 'Star_1' } }).user.username).toBe('Star_1')
+    })
+  })
+
+  describe('stars (contract 1.4, additive)', () => {
+    const attempt = {
+      id: commandId, kind: 'STANDARD', status: 'SOLVED', startedAt: '2026-11-13T10:00:00.000Z', completedAt: '2026-11-13T10:02:00.000Z',
+      elapsedTimeSec: 120, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: 1
+    }
+    const item = {
+      puzzleId: sampleProgressEnvelope.puzzleId, status: 'COMPLETED', attempts: 1, hintsUsed: 0, answerRevealed: false,
+      answerRevealedAt: null, timeTakenSec: 120, completedAt: '2026-11-13T10:02:00.000Z', updatedAt: '2026-11-13T10:02:00.000Z',
+      puzzle: { id: sampleProgressEnvelope.puzzleId, contentKey: 'daily:2026-11-13', mode: 'daily', difficulty: 'EASY', dailyDate: '2026-11-13', campaignOrder: null, campaignPack: null, campaignLevel: null }
+    }
+
+    it('accepts attempt stars 1-3 or null and rejects anything else; old attempts without stars still parse', () => {
+      for (const stars of [1, 2, 3, null]) expect(puzzleAttemptSummarySchema.parse({ ...attempt, stars }).stars).toBe(stars)
+      for (const stars of [0, 4, 2.5]) expect(puzzleAttemptSummarySchema.safeParse({ ...attempt, stars }).success).toBe(false)
+      expect(puzzleAttemptSummarySchema.parse(attempt)).not.toHaveProperty('stars')
+    })
+
+    it('accepts bestStars 0-3 on progress envelopes and progress items, and both still parse without it', () => {
+      for (const bestStars of [0, 3]) {
+        expect(puzzleProgressEnvelopeSchema.parse({ ...sampleProgressEnvelope, bestStars }).bestStars).toBe(bestStars)
+        expect(userProgressItemSchema.parse({ ...item, bestStars }).bestStars).toBe(bestStars)
+      }
+      expect(puzzleProgressEnvelopeSchema.safeParse({ ...sampleProgressEnvelope, bestStars: 4 }).success).toBe(false)
+      expect(userProgressItemSchema.safeParse({ ...item, bestStars: -1 }).success).toBe(false)
+      expect(puzzleProgressEnvelopeSchema.parse(sampleProgressEnvelope)).not.toHaveProperty('bestStars')
+      expect(userProgressItemSchema.parse(item)).not.toHaveProperty('bestStars')
+    })
+  })
+
+  describe('active play time (contract 1.3, additive)', () => {
+    const attempt = {
+      id: commandId, kind: 'STANDARD', status: 'ACTIVE', startedAt: '2026-11-13T10:00:00.000Z', completedAt: null,
+      elapsedTimeSec: 90, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: 0
+    }
+    const running = { ...attempt, timingMode: 'ACTIVE', activeSince: '2026-11-13T10:58:00.000Z' }
+
+    it('parses attempts with and without the timing fields, including a paused segment', () => {
+      expect(puzzleAttemptSummarySchema.parse(attempt)).toEqual(attempt)
+      expect(puzzleAttemptSummarySchema.parse(running)).toEqual(running)
+      expect(puzzleAttemptSummarySchema.parse({ ...running, activeSince: null }).activeSince).toBeNull()
+      expect(puzzleAttemptSummarySchema.parse({ ...attempt, timingMode: 'WALL' }).timingMode).toBe('WALL')
+    })
+
+    it('keeps an unknown timing mode (contract 1.5) and rejects a malformed segment start', () => {
+      expect(puzzleAttemptSummarySchema.parse({ ...running, timingMode: 'PAUSED' }).timingMode).toBe('PAUSED')
+      expect(puzzleAttemptSummarySchema.safeParse({ ...running, activeSince: 'yesterday' }).success).toBe(false)
+    })
+
+    it('keeps the 1.2 strict schema of installed apps: old shape parses, timing fields do not', () => {
+      expect(legacyAttemptSummarySchema.safeParse(attempt).success).toBe(true)
+      expect(legacyAttemptSummarySchema.safeParse(running).success).toBe(false)
+    })
+
+    it('validates resume/pause commands and their result envelope', () => {
+      for (const type of ['resume', 'pause'] as const) {
+        expect(puzzleCommandSchema.safeParse({ type, commandId, baseRevision: 4, payload: { attemptId: commandId } }).success).toBe(true)
+        expect(puzzleCommandSchema.safeParse({ type, commandId, baseRevision: 4, payload: { attemptId: commandId, elapsedTimeSec: 1 } }).success).toBe(false)
+      }
+      const result = { commandId, revision: 4, result: { attempt: running, progress: { ...sampleProgressEnvelope, revision: 4, currentAttempt: running } } }
+      expect(puzzleCommandResponseSchema.safeParse({ data: result, meta }).success).toBe(true)
+      expect(legacyCommandResultSchema.safeParse(result).success).toBe(false)
+      const stripped = { ...result, result: { attempt, progress: { ...result.result.progress, currentAttempt: attempt } } }
+      expect(legacyCommandResultSchema.safeParse(stripped).success).toBe(true)
+    })
   })
 })

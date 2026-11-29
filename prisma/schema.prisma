@@ -173,6 +173,12 @@ model User {
   passwordHash  String?
   name          String?
   image         String?
+  /// Public username as typed (3-20 letters, digits, _). Null until chosen. Contract 1.4.
+  username      String?
+  /// Lower-case key that makes usernames unique regardless of case.
+  usernameKey   String?   @unique
+  /// Last time an existing username was replaced; a 7-day wait applies from here. Choosing a first name never sets it.
+  usernameChangedAt DateTime?
   isAnonymous   Boolean   @default(false)
   nativeGuest   Boolean   @default(false)
   createdAt     DateTime  @default(now())
@@ -212,6 +218,8 @@ model UserPuzzleProgress {
   updatedAt        DateTime     @updatedAt
   revision         Int          @default(0)
   requiresRevision Boolean      @default(false)
+  // Highest stars of this player's solved attempts on the puzzle; 0 = none yet. Never decreases.
+  bestStars        Int          @default(0)
 
   user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   puzzle         Puzzle         @relation(fields: [puzzleId], references: [id])
@@ -317,10 +325,16 @@ model PuzzleAttempt {
   lastEventAt      DateTime      @default(now())
   completedAt      DateTime?
   elapsedTimeSec   Int           @default(0)
+  // WALL: official time runs from startedAt. ACTIVE: elapsedTimeSec holds the
+  // banked active seconds; activeSince marks a running segment (null = paused).
+  timingMode       AttemptTimingMode @default(WALL)
+  activeSince      DateTime?
   hintsUsed        Int           @default(0)
   hintTypes        String[]      @default([])
   answerRevealedAt DateTime?
   submissionCount  Int           @default(0)
+  // stars-v1 (lib/puzzles/stars.ts): 1-3 once SOLVED, null otherwise. Written at solve time, never recomputed.
+  stars            Int?
   currentState     Json?
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -533,6 +547,11 @@ enum PuzzleStatus {
 enum AttemptKind {
   STANDARD
   REPLAY
+}
+
+enum AttemptTimingMode {
+  WALL
+  ACTIVE
 }
 
 enum AttemptStatus {

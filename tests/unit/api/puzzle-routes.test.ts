@@ -79,12 +79,16 @@ const attemptRecord = {
   kind: 'STANDARD' as const,
   status: 'ACTIVE' as const,
   startedAt: new Date('2026-06-17T11:58:00.000Z'),
+  lastEventAt: new Date('2026-06-17T11:58:00.000Z'),
   completedAt: null,
   elapsedTimeSec: 0,
+  timingMode: 'WALL' as const,
+  activeSince: null,
   hintsUsed: 0,
   hintTypes: [],
   answerRevealedAt: null,
   submissionCount: 0,
+  stars: null,
   currentState: sampleProgressEnvelope.currentState as never
 }
 
@@ -97,6 +101,8 @@ vi.mock('@/lib/db/queries/attempts', async () => {
     acquireAttemptLock: vi.fn(),
     appendAttemptEvent: vi.fn(),
     authoritativeElapsedTimeSec: vi.fn().mockReturnValue(120),
+    attemptActivityTiming: vi.fn().mockReturnValue({ elapsedTimeSec: 120 }),
+    attemptFinishTiming: vi.fn().mockReturnValue({ elapsedTimeSec: 120, activeSince: null }),
     getOwnedAttempt: vi.fn().mockResolvedValue(attemptRecord),
     mapAttemptProgressState: vi.fn().mockReturnValue(sampleProgressEnvelope.currentState),
     startOrResumePuzzleAttempt: vi.fn().mockResolvedValue({
