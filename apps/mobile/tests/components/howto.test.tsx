@@ -7,6 +7,7 @@ import { practiceTarget } from '../../src/ui/screens/howto/HowToRoute'
 import { HowToScreen } from '../../src/ui/screens/howto/HowToScreen'
 import { demoSteps } from '../../src/ui/screens/howto/demoScript'
 import { artScale, MAX_ART_SCALE } from '../../src/ui/screens/howto/Illustrations'
+import { ANALYZE_STEP_MS, analyzeSteps } from '../../src/ui/screens/howto/analyzeScript'
 import { tutorialSeen } from '../../src/core/tutorial'
 import { origin } from '../helpers'
 import { openApp } from './support/app-harness'
@@ -29,19 +30,19 @@ const openHowTo = async () => {
   await screen.findByTestId('howto-screen')
 }
 
-test('Account opens the five-card tutorial; Next walks the cards and the close button leaves it', async () => {
+test('Account opens the six-card tutorial; Next walks the cards and the close button leaves it', async () => {
   const h = await openApp()
   try {
     await openHowTo()
-    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 5')
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 6')
     expect(screen.getByText('Four teams. Six matches.')).toBeOnTheScreen()
     expect(screen.queryByText('Read the table. Reconstruct the scores.')).toBeNull()
     await userEvent.press(screen.getByRole('button', { name: 'Next' }))
-    expect(screen.getByTestId('howto-step')).toHaveTextContent('2 OF 5')
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('2 OF 6')
     expect(screen.getByText('W won · D drew · L lost · GF scored · GA let in')).toBeOnTheScreen()
     await userEvent.press(screen.getByRole('button', { name: 'Next' }))
     await userEvent.press(screen.getByRole('button', { name: 'Watch how it’s solved' }))
-    expect(screen.getByTestId('howto-step')).toHaveTextContent('4 OF 5 · SOLVING')
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('4 OF 6 · SOLVING')
     await userEvent.press(screen.getByRole('button', { name: 'Close How to play' }))
     expect(await screen.findByTestId('account-screen')).toBeOnTheScreen()
     await waitFor(async () => expect(await tutorialSeen(h.database, 'guest-one')).toBe(true))
@@ -52,7 +53,7 @@ test('no card mentions points', async () => {
   const h = await openApp()
   try {
     await openHowTo()
-    // Every card is mounted in the pager, so the whole tree covers all five cards, their text and their labels.
+    // Every card is mounted in the pager, so the whole tree covers all six cards, their text and their labels.
     const tree = JSON.stringify(screen.toJSON())
     expect(tree).toContain('Your turn.')
     expect(tree).not.toMatch(/\bpoints?\b|\bPts\b/i)
@@ -75,7 +76,7 @@ test('Try a practice puzzle opens Beginner level 1 in place of the tutorial', as
   const h = await openApp()
   try {
     await openHowTo()
-    for (let i = 0; i < 4; i++) await userEvent.press(screen.getByRole('button', { name: i === 2 ? 'Watch how it’s solved' : 'Next' }))
+    for (let i = 0; i < 5; i++) await userEvent.press(screen.getByRole('button', { name: i === 2 ? 'Watch how it’s solved' : 'Next' }))
     await userEvent.press(screen.getByRole('button', { name: 'Try a practice puzzle' }))
     await waitFor(() => expect(h.services.controller.target).toBe('ckscorepuzzlecamp000000001'))
     expect(screen.queryByTestId('howto-screen')).toBeNull()
@@ -86,7 +87,7 @@ test('without a catalog, practice opens the Beginner pack instead', async () => 
   const h = await openApp({ catalog: 'missing' })
   try {
     await openHowTo()
-    for (let i = 0; i < 4; i++) await userEvent.press(screen.getByRole('button', { name: i === 2 ? 'Watch how it’s solved' : 'Next' }))
+    for (let i = 0; i < 5; i++) await userEvent.press(screen.getByRole('button', { name: i === 2 ? 'Watch how it’s solved' : 'Next' }))
     await userEvent.press(screen.getByRole('button', { name: 'Try a practice puzzle' }))
     expect(await screen.findByTestId('pack-screen')).toBeOnTheScreen()
   } finally { await h.close() }
@@ -251,13 +252,13 @@ describe('pager without swiping', () => {
     expect(label.props.accessibilityRole).toBe('adjustable')
     expect(label.props.accessibilityActions).toEqual([{ name: 'increment' }, { name: 'decrement' }])
     await act(async () => { fireEvent(label, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } }) })
-    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 5')
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 6')
     await act(async () => { fireEvent(label, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } }) })
-    expect(screen.getByTestId('howto-step')).toHaveTextContent('2 OF 5')
-    expect(screen.getByTestId('howto-step').props.accessibilityValue).toEqual({ min: 1, max: 5, now: 2, text: 'Card 2 of 5' })
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('2 OF 6')
+    expect(screen.getByTestId('howto-step').props.accessibilityValue).toEqual({ min: 1, max: 6, now: 2, text: 'Card 2 of 6' })
   })
 
-  test('cards 2-5 offer a Previous card control of at least 44 pt; Next and Previous move focus to the new card', async () => {
+  test('cards 2-6 offer a Previous card control of at least 44 pt; Next and Previous move focus to the new card', async () => {
     const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => undefined)
     const tags = new Map<unknown, number>()
     jest.spyOn(require('react-native'), 'findNodeHandle').mockImplementation((node: unknown) => node ? (tags.get(node) ?? (tags.set(node, tags.size + 1), tags.size)) : null)
@@ -269,7 +270,7 @@ describe('pager without swiping', () => {
     const previous = screen.getByRole('button', { name: 'Previous card' })
     expect(StyleSheet.flatten(previous.props.style).minHeight).toBeGreaterThanOrEqual(44)
     await userEvent.press(previous)
-    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 5')
+    expect(screen.getByTestId('howto-step')).toHaveTextContent('1 OF 6')
     await waitFor(() => expect(focusedText()).toBe('Four teams. Six matches.'))
     expect(focus).toHaveBeenCalledTimes(2)
   })
@@ -311,4 +312,25 @@ test('art grows to fill a tall panel, never shrinks, and stops at the cap', () =
   expect(artScale({ width: 200, height: 600 }, content)).toBe(1)
   // A very tall tablet panel is capped.
   expect(artScale({ width: 1000, height: 1000 }, content)).toBe(MAX_ART_SCALE)
+})
+
+test('the Analyze card loops entered/target examples only while it is the visible, focused card', async () => {
+  jest.useFakeTimers()
+  try {
+    const noop = () => undefined
+    const view = await render(<HowToScreen initialCard={4} focused={false} onClose={noop} onPractice={noop} />)
+    expect(screen.getByText('Check your sums with Analyze.')).toBeOnTheScreen()
+    const caption = () => screen.getByTestId('analyze-demo-caption')
+    expect(caption()).toHaveTextContent(analyzeSteps[0].caption)
+    await act(async () => { jest.advanceTimersByTime(ANALYZE_STEP_MS * 2) })
+    expect(caption()).toHaveTextContent(analyzeSteps[0].caption)
+    await view.rerender(<HowToScreen initialCard={4} focused onClose={noop} onPractice={noop} />)
+    await act(async () => { jest.advanceTimersByTime(ANALYZE_STEP_MS) })
+    expect(caption()).toHaveTextContent(analyzeSteps[1].caption)
+    await act(async () => { jest.advanceTimersByTime(ANALYZE_STEP_MS) })
+    expect(caption()).toHaveTextContent(analyzeSteps[2].caption)
+    // Leaving the card (another route on top) rests it on the first step again.
+    await view.rerender(<HowToScreen initialCard={4} focused={false} onClose={noop} onPractice={noop} />)
+    expect(caption()).toHaveTextContent(analyzeSteps[0].caption)
+  } finally { jest.useRealTimers() }
 })

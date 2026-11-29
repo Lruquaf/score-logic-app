@@ -8,16 +8,19 @@ import { color, space } from '../../theme/tokens.ts'
 import { useTopInset } from '../../topInset.tsx'
 import { FixturesArt, MatchesArt, TableArt, ToolsArt } from './Illustrations.tsx'
 import { SolvingDemo } from './SolvingDemo.tsx'
+import { AnalyzeArt } from './AnalyzeArt.tsx'
 import type { Motion } from './motion.ts'
 
-export const CARD_COUNT = 5
+export const CARD_COUNT = 6
 const DEMO = 3
+const ANALYZE = 4
 
 const copy: { title: string; body: string }[] = [
   { title: 'Four teams. Six matches.', body: 'Every team played every other team once. You need to find all six scores.' },
   { title: 'The final table is your clue.', body: 'It shows how many games each team won, drew and lost, and how many goals they scored and let in.' },
   { title: 'Fill the empty boxes.', body: 'Some scores are given (dark boxes). Find the rest so the table comes true.' },
   { title: 'Watch it solved.', body: '' },
+  { title: 'Check your sums with Analyze.', body: 'In early Beginner levels, open More → Analyze board. Each number shows what your scores add up to, next to the table’s target. Green is reached, red is too many.' },
   { title: 'Your turn.', body: 'Write small notes when you’re unsure. Stuck? A hint opens one box. Press Check when every box is full.' },
 ]
 
@@ -25,7 +28,7 @@ const copy: { title: string; body: string }[] = [
 export const clampCard = (card: number | undefined) => Math.min(CARD_COUNT - 1, Math.max(0, Math.floor(card ?? 0)))
 
 /**
- * How to play (mockup 09-how-to-play-v2): five cards in a horizontal pager. Swipe or use the bottom button;
+ * How to play (mockup 09-how-to-play-v2, plus the Analyze card): six cards in a horizontal pager. Swipe or use the bottom button;
  * the close button leaves at any time. Off-screen cards are hidden from screen readers.
  */
 export function HowToScreen({ initialCard = 0, focused = true, onClose, onPractice }: { initialCard?: number; focused?: boolean; onClose: () => void; onPractice: () => void }) {
@@ -83,7 +86,8 @@ export function HowToScreen({ initialCard = 0, focused = true, onClose, onPracti
   const art = (page: number) => page === 0 ? <MatchesArt shown={seen.has(0)} motion={motion} />
     : page === 1 ? <TableArt shown={seen.has(1)} motion={motion} />
     : page === 2 ? <FixturesArt />
-    : page === 4 ? <ToolsArt /> : null
+    : page === ANALYZE ? <AnalyzeArt active={focused && index === ANALYZE} reduced={motion.reduced} />
+    : page === 5 ? <ToolsArt /> : null
 
   return (
     <View testID="howto-screen" style={styles.screen}>

@@ -80,31 +80,34 @@ test('More → Analyze turns the Final Table into the analysis table in place', 
   } finally { await h.close() }
 })
 
-test('each metric shows the target large and remaining top-right; struck values have a red diagonal', async () => {
+test('each metric reads "entered / target": reached cells turn green, overshoots red, untouched stay neutral', async () => {
   const h = await game()
   try {
     await analyze(); await settled(h)
-    // Northbank vs Rovers 5-0: Northbank (target GF 3) goes over by 4; Athletic's single win (given 3-0) is done.
+    // Northbank vs Rovers 5-0: Northbank (target GF 3) goes over by 4; Athletic's single win (given 3-0) is reached.
     await act(async () => { h.services.controller.setScore('m1', 'home', '5'); h.services.controller.setScore('m1', 'away', '0') })
-    await waitFor(() => expect(screen.getByTestId('remaining-t0-goalsFor')).toHaveTextContent('−4'))
-    expect(screen.getByTestId('target-t0-goalsFor')).toHaveTextContent('3')
-    // The target is the large, bold figure; a struck target stays readable (mid grey), on the Final Table's line height.
-    expect(style('target-t0-goalsFor')).toMatchObject({ fontSize: 14, fontFamily: 'FigtreeBold', color: color.muted, lineHeight: tableStyles.tabular.lineHeight })
-    expect(style('target-t3-points')).toMatchObject({ fontSize: 14, fontFamily: 'FigtreeExtraBold', color: color.forest, lineHeight: tableStyles.tabular.lineHeight })
-    expect(style('remaining-t0-goalsFor').fontSize).toBeLessThan(style('target-t0-goalsFor').fontSize)
-    expect(style('remaining-t0-goalsFor').color).toBe(color.danger)
-    expect(style('strike-t0-goalsFor')).toMatchObject({ position: 'absolute', height: 1.5, backgroundColor: color.danger })
-    expect(style('strike-t0-goalsFor').transform).toEqual([{ rotate: '-28deg' }])
-    expect(screen.getByTestId('remaining-t1-won')).toHaveTextContent('0')
-    expect(style('remaining-t1-won').color).toBe(color.field)
-    expect(screen.getByTestId('remaining-t0-played')).toHaveTextContent('1')
-    expect(style('remaining-t0-played').color).toBe(color.muted)
-    // United has no complete fixture: targets only, no strike and no remaining value.
-    expect(screen.getByTestId('target-t3-points')).toHaveTextContent('7')
-    expect(screen.queryByTestId('strike-t3-points')).toBeNull()
-    expect(screen.queryByTestId('remaining-t3-points')).toBeNull()
-    expect(screen.getByLabelText(/^Position 3\. Northbank\. .*Goals for: target 3, changed, remaining -4\./)).toBeOnTheScreen()
-    expect(screen.getByLabelText(/^Position 1\. United\. Played: target 3, remaining 3\./)).toBeOnTheScreen()
+    await waitFor(() => expect(screen.getByTestId('entered-t0-goalsFor')).toHaveTextContent('7'))
+    expect(screen.getByTestId('target-t0-goalsFor')).toHaveTextContent('/3')
+    // The entered figure is the large one; the target sits beside it, smaller.
+    expect(style('target-t0-goalsFor').fontSize).toBeLessThan(style('entered-t0-goalsFor').fontSize)
+    expect(style('entered-t0-goalsFor').color).toBe(color.danger)
+    expect(style('cell-t0-goalsFor').backgroundColor).toBe(color.dangerSoft)
+    expect(screen.getByTestId('entered-t1-won')).toHaveTextContent('1')
+    expect(style('entered-t1-won').color).toBe(color.field)
+    expect(style('cell-t1-won').backgroundColor).toBe(color.mint)
+    expect(screen.getByTestId('entered-t0-played')).toHaveTextContent('2')
+    expect(style('cell-t0-played').backgroundColor).toBeUndefined()
+    expect(style('target-t0-played').color).toBe(color.muted)
+    // No strike-through and no corner badge any more.
+    expect(screen.queryByTestId('strike-t0-goalsFor')).toBeNull()
+    expect(screen.queryByTestId('remaining-t0-goalsFor')).toBeNull()
+    // United has no complete fixture: 0 of every target, nothing coloured.
+    expect(screen.getByTestId('entered-t3-points')).toHaveTextContent('0')
+    expect(screen.getByTestId('target-t3-points')).toHaveTextContent('/7')
+    expect(style('cell-t3-points').backgroundColor).toBeUndefined()
+    expect(screen.getByLabelText(/^Position 3\. Northbank\. .*Goals for: 7 of 3, too many\./)).toBeOnTheScreen()
+    expect(screen.getByLabelText(/^Position 2\. Athletic\. .*Won: 1 of 1, reached\./)).toBeOnTheScreen()
+    expect(screen.getByLabelText(/^Position 1\. United\. Played: 0 of 3\./)).toBeOnTheScreen()
   } finally { await h.close() }
 })
 
@@ -119,7 +122,7 @@ test('there is no "Board changed" text and no blur while refreshing; the status 
     expect(screen.queryByText(/board changed/i)).toBeNull()
     expect(screen.queryByTestId('analysis-veil')).toBeNull()
     expect(style('analysis-table')?.opacity ?? 1).toBe(1)
-    expect(screen.getByTestId('target-t3-points')).toHaveTextContent('7')
+    expect(screen.getByTestId('target-t3-points')).toHaveTextContent(/7$/)
     await act(async () => { release() })
     await waitFor(() => expect(screen.queryByTestId('analysis-spinner')).toBeNull())
   } finally { await h.close() }

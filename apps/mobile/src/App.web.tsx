@@ -16,8 +16,8 @@ const params = new URLSearchParams(window.location.search)
 const screenParam = (studioScreens as readonly string[]).includes(params.get('screen') ?? '') ? params.get('screen') as StudioScreen : 'Home'
 const stateParam = (studioStates as readonly string[]).includes(params.get('state') ?? '') ? params.get('state') as StudioState : 'ready'
 const reduceParam = params.get('reduce') === '1'
-// How to play: `card=4` opens the solving demo directly (1-5).
-const cardParam = Math.min(5, Math.max(1, Number(params.get('card')) || 1))
+// How to play: `card=4` opens the solving demo, `card=5` the Analyze card (1-6).
+const cardParam = Math.min(6, Math.max(1, Number(params.get('card')) || 1))
 const deviceParam = Math.max(0, devices.findIndex(d => String(d.width) === params.get('device')))
 
 // Studio-only override: the canvas iframe forces the OS reduce-motion query so useReducedMotion needs no studio knowledge.
@@ -53,7 +53,7 @@ function Studio() {
       <label className="studio-field">Ekran<select aria-label="Ekran" value={screen} onChange={event => setScreen(event.target.value as StudioScreen)}>{studioScreens.map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="studio-field">Durum<select aria-label="Örnek durum" value={state} onChange={event => setState(event.target.value as StudioState)}>{studioStates.map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="studio-field">Ekran boyutu<select aria-label="Ekran boyutu" value={device} onChange={event => setDevice(Number(event.target.value))}>{devices.map((d, i) => <option key={d.label} value={i}>{d.label} · {d.width} × {d.height}</option>)}</select></label>
-      {screen === 'How to play' ? <label className="studio-field">Kart<select aria-label="How to play kartı" value={card} onChange={event => setCard(Number(event.target.value))}>{[1, 2, 3, 4, 5].map(value => <option key={value} value={value}>{value === 4 ? '4 · Çözüm demosu' : value}</option>)}</select></label> : null}
+      {screen === 'How to play' ? <label className="studio-field">Kart<select aria-label="How to play kartı" value={card} onChange={event => setCard(Number(event.target.value))}>{[1, 2, 3, 4, 5, 6].map(value => <option key={value} value={value}>{value === 4 ? '4 · Çözüm demosu' : value === 5 ? '5 · Analyze' : value}</option>)}</select></label> : null}
       <label className="studio-check"><input type="checkbox" checked={reduce} onChange={event => setReduce(event.target.checked)} /> Reduce motion</label><button type="button" className="studio-reset" onClick={() => setRevision(v => v + 1)}>Örneği sıfırla ↻</button>
       <p className="studio-footnote">Henüz yapılmamış ekranlar başlık yer tutucusu gösterir. Native klavye, VoiceOver/TalkBack ve gerçek OS metin ölçeği cihazda ayrıca test edilir.</p>
     </aside><main className="studio-stage"><div className="studio-stage-heading"><span>{screen} / {size.width} × {size.height}</span><span>Örnek sahne · Railway bağlantısı yok</span></div><div className="studio-artboards"><section className="studio-artboard"><div className="studio-artboard-label"><span>YENİ ARAYÜZ</span><span>{state}</span></div><iframe title="Yeni tasarım önizlemesi" src={src} style={{ width: size.width, height: size.height }} /></section></div><p className="studio-stage-caption">Genişliği değiştirdiğinde iframe’in gerçek viewport’u değişir. Kod değişiklikleri Fast Refresh ile bu ekranlara gelir.</p></main></div>

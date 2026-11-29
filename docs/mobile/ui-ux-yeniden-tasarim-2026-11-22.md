@@ -13,7 +13,7 @@ Onaylanan mockup'lar `docs/mobile/ui-yeniden-tasarim-mockups/` klasöründe. Hep
 | `03-home-hub-v2.html` | Yalnızca **paket ekranı** (sağdaki telefon). Soldaki Home hali artık geçersiz. |
 | `04-game-flow-v1.html` | Hint sheet, Check yanlış, More/Reveal, Çözüldü ekranı. |
 | `05-game-notes-v1.html` | Uygulama içi tuş paneli, araçlar ve kalem notları. |
-| `06-analyze-v2.html` | Analyze Board modu. Çizili hedef ve sağ üstte yeni değer. |
+| `06-analyze-v2.html` | Analyze Board modu. Çizili hedef ve sağ üstte yeni değer (2026-11-29'da girilen / hedef gösterimiyle değiştirildi, bkz. §8.6). |
 | `07-screens-rest-v1.html` | Stats, Account, yükleniyor, çevrimdışı/hata, güncelleme gerekli. |
 
 Mockup'lar görünüm ve yerleşim için bağlayıcı. Piksel değerleri yön gösterir; kesin değerler aşağıdaki token tablosundan gelir.
@@ -293,14 +293,15 @@ stats, account, back, chevron, play, resume, lock, check, hint (ampul), notes (k
 ### 8.6 Analyze Board (`06-analyze-v2`)
 - Yalnızca `analyzeModeFor(puzzle)` bir değer döndürdüğünde açılır: Beginner 1–3 guided, 4–15 assisted.
 - More → Analyze board seçilince Final Table yerinde bir analiz tablosuna dönüşür. Ayrı bir panel açılmaz.
-- Her takım satırında:
-  - Hedef puan ortada büyük yazar.
-  - Bu, P, W, D, L, GF, GA ve PTS sütunlarının hepsi için geçerlidir.
-  - Girilen skorlar bir değeri etkilediyse asıl değer kırmızı bir çaprazla çizilir. Sağ üstteki küçük sayı **kalan** değerdir: hedef − girilen skorların katkısı. Kalan 0 ise yeşil, aşım varsa kırmızı ve negatif.
+- Her takım satırında, P, W, D, L, GF, GA ve PTS sütunlarının hepsinde hücre **girilen / hedef** biçiminde okunur (ör. `5/6`):
+  - Büyük ve kalın sayı, girilen tam skorların o değere katkısıdır; yanındaki küçük `/hedef` Final Table'daki değerdir.
+  - Girilen değer hedefe eşit ve sıfırdan büyükse hücre yeşil zemin alır; hedefi aşarsa kırmızı zemin alır. Diğer durumlarda nötr kalır.
+  - İlk analiz sonucu gelene kadar yalnızca hedefler gösterilir.
+  - Kullanıcı kararı (2026-11-29): eski "çizili hedef + sağ üstte kalan" gösterimi anlaşılmadığı için değiştirildi.
 - **Otomatik yenileme.** Skor değiştikten yaklaşık 0,6 sn sonra analiz kendiliğinden yenilenir (§5.3). "Board changed" uyarısı ya da bulanıklaştırma yoktur.
   - İstek sürerken durum satırında küçük bir spinner görünür.
   - Çevrimdışıyken durum satırı "Offline · analysis paused" der. Son sonuç soluk gösterilmez, olduğu gibi kalır.
-- **Otomatik yenilenen yalnızca sayılardır** (çizili değer ve kalan). Satisfiability (SAT, UNSAT, UNKNOWN) canlı gösterilmez. Oyuncu durum satırındaki "Check board" butonuna basınca son tahta için tek cümleyle söylenir ve bir sonraki skor değişikliğinde gizlenir. Kullanıcı kararı (2026-11-22).
+- **Otomatik yenilenen yalnızca sayılardır** (girilen / hedef hücreleri). Satisfiability (SAT, UNSAT, UNKNOWN) canlı gösterilmez. Oyuncu durum satırındaki "Check board" butonuna basınca son tahta için tek cümleyle söylenir ve bir sonraki skor değişikliğinde gizlenir. Kullanıcı kararı (2026-11-22).
   - Teknik not: aynı analiz yanıtı kullanılır; UI yalnızca butona basıldığında, o anki tahta anahtarıyla eşleşen sonucun satisfiability alanını gösterir. "Check board" yeni sonuç yoksa bir analiz isteği tetikler.
 - Analyze modu More'dan ya da durum satırındaki "Done" ile kapatılır.
 
@@ -475,7 +476,7 @@ Bu sırada 2–4. adımlar Home'dan önce gelir. Oyun ekranı bütün görsel di
   - Home hub: Continue ve Daily yan yana, Continue daha açık yeşil.
   - Paket ekranı.
   - Sudoku tarzı notlar.
-  - Analyze tablonun kendisi; otomatik yenilenir, uyarı ve bulanıklık yok, çizili hedef ve sağ üstte yeni değer.
+  - Analyze tablonun kendisi; otomatik yenilenir, uyarı ve bulanıklık yok, her hücre girilen / hedef.
   - Solved ekranında tik ve konfeti hareketi.
   - More ikonları içerikle uyumlu.
   - Kalan beş ekran.

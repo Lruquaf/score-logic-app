@@ -11,9 +11,9 @@ const spoken: Record<AnalysisMetric, string> = { played: 'Played', won: 'Won', d
 type Cell = ReturnType<typeof analysisCell>
 
 /**
- * Analyze mode (spec §8.6): the Final Table in place, same columns and row heights. Each cell keeps the target in the
- * middle; a value the entered scores changed is struck with a red diagonal and shows what is left top-right.
- * Before the first result arrives (`teams` null) it shows the targets only.
+ * Analyze mode (spec §8.6): the Final Table in place, same columns and row heights. Each cell reads as progress,
+ * "entered / target": what the complete scores entered so far add up to, next to the table's value. A reached target
+ * turns green and an overshoot red. Before the first result arrives (`teams` null) it shows the targets only.
  */
 export const AnalysisTable = memo(function AnalysisTable({ puzzle, teams }: { puzzle: Puzzle; teams: AnalysisTeam[] | null }) {
   return (
@@ -24,13 +24,17 @@ export const AnalysisTable = memo(function AnalysisTable({ puzzle, teams }: { pu
   )
 })
 
+/** Screen-reader wording for one cell, e.g. "Goals for: 5 of 3, too many". */
+export function spokenCell(metric: AnalysisMetric, target: number, cell: Cell | null) {
+  if (!cell) return `${spoken[metric]}: target ${target}.`
+  const entered = cell.target - cell.remaining
+  return `${spoken[metric]}: ${entered} of ${target}${cell.tone === 'done' ? ', reached' : cell.tone === 'over' ? ', too many' : ''}.`
+}
+
 function AnalysisRow({ puzzle, row, team }: { puzzle: Puzzle; row: Puzzle['standings'][number]; team: AnalysisTeam | null }) {
   const name = puzzle.teams.find(item => item.id === row.teamId)!
   const cells = metrics.map(metric => team ? analysisCell(team, metric) : null)
-  const label = `Position ${row.position}. ${name.nameEn}. ` + metrics.map((metric, i) => {
-    const cell = cells[i]
-    return `${spoken[metric]}: target ${cell?.target ?? row[metric]}${cell ? `${cell.struck ? ', changed' : ''}, remaining ${cell.remaining}` : ''}.`
-  }).join(' ')
+  const label = `Position ${row.position}. ${name.nameEn}. ` + metrics.map((metric, i) => spokenCell(metric, cells[i]?.target ?? row[metric], cells[i])).join(' ')
   return (
     <View accessible accessibilityLabel={label} style={tableStyles.row}>
       <View style={[tableStyles.team, tableStyles.club]}>
@@ -43,20 +47,15 @@ function AnalysisRow({ puzzle, row, team }: { puzzle: Puzzle; row: Puzzle['stand
 }
 
 function AnalysisValue({ id, target, cell, points }: { id: string; target: number; cell: Cell | null; points: boolean }) {
-  const struck = cell?.struck === true
   const tone = cell?.tone ?? 'none'
+  const ink = tone === 'over' ? color.danger : tone === 'done' ? color.field : points ? color.forest : color.ink
   return (
     <View style={[styles.cell, points ? styles.ptsCell : styles.numCell]}>
-      <Txt testID={`target-${id}`} variant="body" weight={points ? 800 : 700} color={struck ? color.muted : points ? color.forest : color.ink} maxFontSizeMultiplier={1.3}
-        style={[tableStyles.tabular, styles.target]}>{target}</Txt>
-      {struck ? <View testID={`strike-${id}`} style={styles.strike} /> : null}
-      {struck && cell ? (
-        <Txt testID={`remaining-${id}`} variant="body" weight={800} maxFontSizeMultiplier={1.2}
-          color={tone === 'over' ? color.danger : tone === 'done' ? color.field : color.muted}
-          style={[styles.remaining, tone === 'over' ? styles.overBg : tone === 'done' ? styles.doneBg : styles.noneBg]}>
-          {cell.remaining < 0 ? `−${-cell.remaining}` : String(cell.remaining)}
-        </Txt>
-      ) : null}
+      <View testID={`cell-${id}`} style={[styles.pill, tone === 'over' ? styles.overBg : tone === 'done' ? styles.doneBg : null]}>
+        {cell ? <Txt testID={`entered-${id}`} variant="body" weight={800} color={ink} maxFontSizeMultiplier={1.3} style={[tableStyles.tabular, styles.entered]}>{cell.target - cell.remaining}</Txt> : null}
+        <Txt testID={`target-${id}`} variant="body" weight={cell ? 600 : points ? 800 : 700} color={cell ? (tone === 'none' ? color.muted : ink) : ink} maxFontSizeMultiplier={1.3}
+          style={[tableStyles.tabular, cell ? styles.of : styles.alone]}>{cell ? `/${target}` : target}</Txt>
+      </View>
     </View>
   )
 }
@@ -64,12 +63,12 @@ function AnalysisValue({ id, target, cell, points }: { id: string; target: numbe
 const styles = StyleSheet.create({
   // Same flex as FinalTable's num/pts text columns, so the switch causes no layout shift.
   cell: { alignItems: 'center', justifyContent: 'center' },
-  target: { fontSize: 14 },
   numCell: { flex: tableStyles.num.flex },
   ptsCell: { flex: tableStyles.pts.flex },
-  strike: { position: 'absolute', left: '22%', right: '22%', top: '50%', height: 1.5, backgroundColor: color.danger, borderRadius: 1, transform: [{ rotate: '-28deg' }] },
-  remaining: { position: 'absolute', top: -5, right: -2, fontSize: 10, lineHeight: 13, paddingHorizontal: 3, borderRadius: radius.cell / 2, overflow: 'hidden', fontVariant: ['tabular-nums'] },
+  pill: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: 3, borderRadius: radius.cell / 2 },
+  entered: { fontSize: 14 },
+  of: { fontSize: 11 },
+  alone: { fontSize: 14 },
   overBg: { backgroundColor: color.dangerSoft },
   doneBg: { backgroundColor: color.mint },
-  noneBg: { backgroundColor: color.card },
 })

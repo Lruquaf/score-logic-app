@@ -73,7 +73,7 @@ function memoryPorts() {
   return { vault, store }
 }
 
-/** `card` (1-5) opens How to play at that card, e.g. 4 for the solving demo. */
+/** `card` (1-6) opens How to play at that card, e.g. 4 for the solving demo, 5 for Analyze. */
 export async function createStudioServices(state: StudioState = 'ready', screen: StudioScreen = 'Home', card = 1): Promise<Services> {
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
   let user: SessionData = { user: screen === 'Account signed-in' ? { id: 'studio-account', email: 'player@example.invalid', isAnonymous: false } : { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
