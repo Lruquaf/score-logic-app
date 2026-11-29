@@ -58,6 +58,8 @@ export interface PuzzleProgressEnvelope {
   currentAttempt?: PuzzleAttemptSummary | null
   firstAttempt?: PuzzleAttemptSummary | null
   bestAttempt?: PuzzleAttemptSummary | null
+  /** Highest stars of the player's solved attempts (0 = none yet). Contract 1.4. */
+  bestStars?: number
 }
 
 export interface PuzzleAttemptSummary {
@@ -71,4 +73,9 @@ export interface PuzzleAttemptSummary {
   hintTypes: HintType[]
   answerRevealedAt: string | null
   submissionCount: number
+  /** stars-v1 result: 1-3 once solved, null otherwise. Contract 1.4. */
+  stars?: number | null
+  /** Present only for attempts that use server-measured active play time. */
+  timingMode?: 'WALL' | 'ACTIVE'
+  activeSince?: string | null
 }

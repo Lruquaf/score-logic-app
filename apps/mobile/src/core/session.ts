@@ -1,4 +1,4 @@
-import { deleteAccountDataSchema, deleteAccountRequestSchema, nativeGuestRequestSchema, nativeLoginRequestSchema, nativeLogoutResponseSchema, nativeRefreshRequestSchema, nativeRegisterRequestSchema } from '@scorelogic/contracts'
+import { deleteAccountDataSchema, deleteAccountRequestSchema, nativeGuestRequestSchema, nativeLoginRequestSchema, nativeLogoutResponseSchema, nativeRefreshRequestSchema, nativeRegisterRequestSchema, usernameAvailabilitySchema, setUsernameDataSchema } from '@scorelogic/contracts'
 import type { SessionData, Vault, RandomSource, Envelope } from './types.ts'
 import { ApiError, request, type Transport, type Parser } from './http.ts'
 
@@ -84,20 +84,20 @@ export class SessionClient {
     }
   }
   /** Persist the immutable auth request before sending; a lost reply uses the same command. */
-  async authenticate(kind: 'login' | 'register', email: string, password: string, barrier: { commandsSettled: true; draftsSynced: true }) {
+  async authenticate(kind: 'login' | 'register', email: string, password: string, barrier: { commandsSettled: true; draftsSynced: true }, username?: string) {
     if (this.authenticationPromise) throw new ApiError(409, 'AUTH_PENDING', 'An account request is already being confirmed.')
-    this.authenticationPromise = this.beginAuthentication(kind, email, password, barrier)
+    this.authenticationPromise = this.beginAuthentication(kind, email, password, barrier, kind === 'register' ? username : undefined)
     try { return await this.authenticationPromise } finally { this.authenticationPromise = null }
   }
-  private async beginAuthentication(kind: 'login' | 'register', email: string, password: string, barrier: { commandsSettled: true; draftsSynced: true }) {
+  private async beginAuthentication(kind: 'login' | 'register', email: string, password: string, barrier: { commandsSettled: true; draftsSynced: true }, username?: string) {
     if (!barrier.commandsSettled || !barrier.draftsSynced) throw new Error('Finish syncing guest commands and drafts before signing in.')
     const previous = await this.vault.get<{ kind: 'login' | 'register'; body: Record<string, unknown> }>('auth-pending')
     if (previous) {
-      if (previous.kind !== kind || previous.body.email !== email || previous.body.password !== password) throw new ApiError(409, 'AUTH_PENDING', 'Confirm the previous account request before changing its details.')
+      if (previous.kind !== kind || previous.body.email !== email || previous.body.password !== password || previous.body.username !== username) throw new ApiError(409, 'AUTH_PENDING', 'Confirm the previous account request before changing its details.')
       return this.finishAuthentication(previous)
     }
     const identity = await this.ensureSession()
-    const pending = { kind, body: { email, password, commandId: this.random.uuid(), ...(identity.user.isAnonymous ? { guestRefreshToken: identity.session.refreshToken, guestBarrier: barrier } : {}) } }
+    const pending = { kind, body: { email, password, ...(username !== undefined ? { username } : {}), commandId: this.random.uuid(), ...(identity.user.isAnonymous ? { guestRefreshToken: identity.session.refreshToken, guestBarrier: barrier } : {}) } }
     // Temporary authentication payloads belong in the OS credential vault, never
     // SQLite/logs. Delete after acknowledgement; restart retries the same command.
     await this.vault.set('auth-pending', pending)
@@ -122,6 +122,18 @@ export class SessionClient {
   private parseSavedSession(value: unknown) {
     try { return this.parser.parse(value) }
     catch { throw new ApiError(409, 'INVALID_LOCAL_CREDENTIAL', 'The saved session could not be read. It has been kept on this device. Retry or update the app.') }
+  }
+  /** Contract 1.4: is this username free for the current player? Guests may ask (the sign-up form runs as a guest). */
+  async checkUsername(name: string) {
+    return (await this.call(`/account/username?name=${encodeURIComponent(name)}`, {}, usernameAvailabilitySchema)).data
+  }
+  /** Contract 1.4: sets or changes the account's username and keeps the saved session in step. */
+  async setUsername(name: string) {
+    const owner = (await this.ensureSession()).user.id
+    const response = await this.call('/account/username', { method: 'POST', body: JSON.stringify({ username: name }) }, setUsernameDataSchema, owner)
+    const saved = await this.savedSession()
+    if (saved?.user.id === owner) await this.vault.set('session', { ...saved, user: response.data.user })
+    return response.data.user
   }
   async savedSession() {
     const saved = await this.vault.get<SessionData>('session')

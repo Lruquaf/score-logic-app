@@ -18,6 +18,7 @@ export interface MergeAttemptRecord {
   answerRevealedAt: Date | null
   submissionCount: number
   currentState: Prisma.JsonValue | null
+  stars: number | null
 }
 
 export interface MergeCompletionRecord {
@@ -56,6 +57,7 @@ export interface MergedProgressSnapshot {
   currentAttemptId: string | null
   firstAttemptId: string | null
   bestAttemptId: string | null
+  bestStars: number
   createdAt: Date
 }
 
@@ -172,6 +174,8 @@ export function deriveMergedProgressSnapshot(params: {
     currentAttemptId: currentAttempt?.id ?? null,
     firstAttemptId: firstAttempt?.id ?? null,
     bestAttemptId: bestAttempt?.id ?? firstAttempt?.id ?? null,
+    // Stars are judged on their own: the fastest attempt is not always the one with the most stars.
+    bestStars: Math.max(0, ...solvedAttempts.map((attempt) => attempt.stars ?? 0)),
     createdAt:
       fallbacks
         .map((fallback) => fallback.createdAt)

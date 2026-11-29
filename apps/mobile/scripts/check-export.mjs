@@ -10,7 +10,7 @@ for (const platform of ['ios', 'android']) {
   const map = JSON.parse(readFileSync(bundlePath + '.map', 'utf8')), debugId = map.debug_id ?? map.debugId
   assert.match(debugId, /^[0-9a-f-]{36}$/i)
   const bytecode = readFileSync(bundlePath)
-  assert.ok(bytecode.length <= 5_000_000, 'Hermes bytecode exceeded the 5 MB source-export regression budget.')
+  assert.ok(bytecode.length <= 5_300_000, 'Hermes bytecode exceeded the 5.3 MB source-export regression budget (raised from 5 MB for Reanimated, Worklets and Gesture Handler).')
   assert.ok(!bytecode.includes(canary) && !JSON.stringify(map.sourcesContent).includes(canary), 'A server-only canary entered the native artifact.')
   assert.ok(bytecode.includes(debugId), 'Hermes bundle must contain the matching source-map Debug ID.')
   assert.ok(map.sources?.length > 0 && map.mappings?.length > 0, 'Nonempty symbolication coordinates are required.')

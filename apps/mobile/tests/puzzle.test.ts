@@ -246,18 +246,22 @@ test('lost hint reply survives process restart and settles from receipt without 
   } finally { restarted.dispose() }
 })
 
-test('foreground refresh preserves hint feedback and rejects an action while the board loads', async () => {
+test('foreground refresh preserves hint feedback and an action during it is sent, not rejected', async () => {
   const h = await harness()
   try {
     await h.start()
     await h.controller.hint()
     const notice = h.controller.getSnapshot().notice
     assert.match(notice!, /Revealed/)
-    const refreshing = h.controller.load()
-    await assert.rejects(h.controller.hint(), /finish loading/)
-    await refreshing
+    await h.controller.load()
     assert.equal(h.controller.getSnapshot().notice, notice)
     assert.equal(h.requests.length, 1)
+    // A background refresh of the same board never blocks the player: the hint goes out and the refresh yields.
+    const refreshing = h.controller.load()
+    await h.controller.hint()
+    await refreshing
+    assert.equal(h.requests.length, 2)
+    assert.equal(h.controller.getSnapshot().draft!.snapshot.hintsUsed, 2)
     h.rollover()
     await h.controller.load()
     assert.equal(h.controller.getSnapshot().notice, null)
@@ -269,6 +273,7 @@ test('CAS conflict preserves local input until the user explicitly chooses a dra
   try {
     await h.start()
     h.controller.setScore('m2', 'away', '19')
+    await new Promise(resolve => setImmediate(resolve)) // the edit's local write finishes, as before the 1.2 s autosave
     h.conflict()
     await assert.rejects(h.controller.sync(), /changed/)
     assert.ok(h.controller.getSnapshot().conflict)
@@ -328,14 +333,23 @@ test('canonical hint cells override a newer local draft, while editable notes su
 test('timer has no 120-minute cap and terminal attempts use the official saved duration', () => {
   const current = puzzle(), state = progress(current), snapshot = emptySnapshot(current)
   assert.ok(secondsElapsed(state, snapshot, 0) > 9000)
-  assert.equal(formatDuration(9001), '150:01')
+  assert.equal(formatDuration(9001), '2:30:01')
   state.currentAttempt!.status = 'SOLVED'; state.currentAttempt!.elapsedTimeSec = 9001
   assert.equal(secondsElapsed(state, snapshot, 0, Date.now() + 3600_000), 9001)
   const message = shareInvitation(current, state, snapshot, origin)
-  assert.match(message, /150:01/)
-  assert.match(message, /Hints: 0/)
-  assert.match(message, /Can you beat my time/)
+  assert.match(message, /2:30:01/)
+  assert.match(message, /0 hints/)
+  assert.match(message, /Can you beat it\?/)
   assert.equal(message.includes('homeScore'), false)
+  // The link ends the message so chat apps build the preview card, and carries the time and hints for that card.
+  assert.ok(message.endsWith(`${origin}/puzzles/${encodeURIComponent(current.id)}?t=9001&h=0`))
+})
+
+test('shared result links open in the app; any other query is still refused', () => {
+  const id = 'ckscorepuzzledaily000000001'
+  assert.equal(parsePuzzleLink(`${origin}/puzzles/${id}?t=192&h=0`, origin, 'scorelogic-dev'), id)
+  assert.equal(parsePuzzleLink(`${origin}/puzzles/${id}?h=2&t=60`, origin, 'scorelogic-dev'), id)
+  for (const query of ['?t=192&h=0&token=x', '?t=abc&h=0', '?t=1', '?t=1&h=1&t=2', '?t=1&h=1#x']) assert.equal(parsePuzzleLink(`${origin}/puzzles/${id}${query}`, origin, 'scorelogic-dev'), null)
 })
 
 test('HTTPS and configured deep links accept only public puzzle identity, never credentials', () => {

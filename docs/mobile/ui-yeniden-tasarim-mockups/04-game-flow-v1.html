@@ -1,0 +1,118 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>game-flow-v1</title><style>body{margin:0;padding:24px;background:#f4f4f1;font-family:system-ui,sans-serif;color:#222}.subtitle{color:#666}</style></head><body>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+.phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.pcol{display:flex;flex-direction:column;gap:10px;align-items:center}
+.phone{width:320px;height:600px;border-radius:36px;overflow:hidden;position:relative;font-family:Figtree,system-ui,sans-serif;box-shadow:0 0 0 8px #1b1f1c,0 18px 40px rgba(0,0,0,.25);display:flex;flex-direction:column;background:#EEF4EA;color:#142E24}
+.phone *{box-sizing:border-box}
+.num{font-variant-numeric:tabular-nums}
+.sb{height:26px;font-size:11px;font-weight:600;display:flex;justify-content:space-between;padding:6px 22px 0}
+.cap{max-width:320px;font-size:13px;line-height:1.45;color:#888;text-align:left}
+.pick{font-family:Figtree,system-ui;font-size:15px;font-weight:700;padding:8px 18px;border-radius:999px;border:2px solid #174B36;background:#fff;color:#174B36;cursor:pointer}
+.pick.selected{background:#174B36;color:#fff}
+.hd{display:flex;align-items:center;gap:10px;padding:6px 16px 8px}
+.back{width:34px;height:34px;border-radius:12px;background:#fff;display:grid;place-items:center;box-shadow:0 1px 2px rgba(20,46,36,.12);font-weight:700}
+.ttl{flex:1}.ttl b{display:block;font-size:17px}.ttl span{font-size:11px;color:#58675D}
+.more{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;color:#58675D;font-weight:800}
+.strip{margin:0 12px 10px;background:linear-gradient(180deg,#1C543D,#123A2A);border-radius:16px;display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px;box-shadow:0 6px 14px rgba(23,75,54,.25)}
+.strip div{text-align:center}.strip small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}
+.strip b{font-size:22px;font-weight:800;color:#D1EB9B}.strip div+div{border-left:1px solid rgba(209,235,155,.15)}
+.sec{display:flex;justify-content:space-between;font-size:11px;font-weight:700;color:#58675D;letter-spacing:.05em;padding:12px 18px 6px}
+.fx{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.08);overflow:hidden}
+.row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid #EEF3EC}
+.row:first-child{border-top:0}.tm{font-size:13px;font-weight:600}.tm.r{text-align:right}
+.sc{display:flex;gap:4px;align-items:center}.dot{width:6px;height:2px;background:#9AB394}
+.cell{width:40px;height:46px;border-radius:11px;display:grid;place-items:center;font-size:21px;font-weight:800;background:#fff;border:1.5px solid #B9CDB4;border-bottom-width:4px;color:#142E24}
+.cell.empty{color:#9AB394}.cell.given{background:#174B36;color:#D1EB9B;border-color:#0E2E21}
+.cell.on{border-color:#307449;background:#F4FBEF;box-shadow:0 0 0 4px rgba(48,116,73,.15)}
+
+/* T0 current (for reference) */
+.t0{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden}
+.t0 .th{background:#174B36;color:#cfe6c4;font-size:10px;font-weight:700;letter-spacing:.06em;display:grid;grid-template-columns:1.6fr repeat(6,1fr);padding:7px 12px}
+.t0 .tr{display:grid;grid-template-columns:1.6fr repeat(6,1fr);padding:6px 12px;font-size:12.5px;border-top:1px solid #EEF3EC}
+.t0 .tr span:last-child{font-weight:800;color:#174B36}
+
+/* T1 rank badges + lime PTS pills, quiet header */
+.t1{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden;padding:4px 0 6px}
+.t1 .th,.t1 .tr{display:grid;grid-template-columns:2fr repeat(5,.85fr) 1.1fr;align-items:center;padding:4px 10px 4px 10px}
+.t1 .th{font-size:9.5px;color:#7C8C80;font-weight:700;letter-spacing:.08em;padding-bottom:5px;border-bottom:1px solid #EEF3EC}
+.t1 .th span,.t1 .tr span{text-align:center}.t1 .th span:first-child,.t1 .tr span:first-child{text-align:left}
+.t1 .tr{font-size:12.5px;font-weight:500;padding-top:5px;padding-bottom:5px}
+.t1 .tr:nth-child(odd){background:#F6FAF3}
+.t1 .rk{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:7px;background:#174B36;color:#D1EB9B;font-size:11px;font-weight:800;margin-right:7px}
+.t1 .tr b{font-weight:700}
+.t1 .pts{justify-self:center;min-width:30px;padding:2px 0;border-radius:8px;background:#174B36;color:#D1EB9B;font-weight:800;text-align:center}
+
+/* T2 dark PTS column like scoreboard */
+.t2{margin:0 12px;background:#fff;border-radius:18px;box-shadow:0 6px 18px rgba(23,75,54,.10);overflow:hidden;position:relative}
+.t2 .col{position:absolute;right:0;top:0;bottom:0;width:46px;background:linear-gradient(180deg,#1C543D,#123A2A)}
+.t2 .th,.t2 .tr{position:relative;display:grid;grid-template-columns:2fr repeat(5,.85fr) 46px;align-items:center;padding:0 0 0 12px}
+.t2 .th{font-size:9.5px;color:#7C8C80;font-weight:700;letter-spacing:.08em;height:26px}
+.t2 .th span:last-child{color:#8FBF8A}
+.t2 .th span,.t2 .tr span{text-align:center}.t2 .th span:first-child,.t2 .tr span:first-child{text-align:left}
+.t2 .tr{font-size:12.5px;height:30px;border-top:1px solid #EEF3EC}
+.t2 .tr span:last-child{color:#D1EB9B;font-weight:800;font-size:14px}
+.t2 .rk{color:#7C8C80;font-weight:700;margin-right:6px}
+.t2 .tr b{font-weight:700}
+
+/* T3 merged: strip is the table's header (one scoreboard unit) */
+.t3{margin:0 12px;border-radius:18px;overflow:hidden;box-shadow:0 6px 18px rgba(23,75,54,.16)}
+.t3 .top{background:linear-gradient(180deg,#1C543D,#123A2A);display:grid;grid-template-columns:repeat(3,1fr);padding:8px 6px 6px}
+.t3 .top div{text-align:center}.t3 .top small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}
+.t3 .top b{font-size:21px;font-weight:800;color:#D1EB9B}.t3 .top div+div{border-left:1px solid rgba(209,235,155,.15)}
+.t3 .th{background:#123A2A;color:#8FBF8A;font-size:9.5px;font-weight:700;letter-spacing:.08em;display:grid;grid-template-columns:2fr repeat(5,.85fr) 1fr;padding:5px 12px 6px;border-top:1px solid rgba(209,235,155,.12)}
+.t3 .tr{background:#fff;display:grid;grid-template-columns:2fr repeat(5,.85fr) 1fr;padding:6px 12px;font-size:12.5px;border-top:1px solid #EEF3EC;align-items:center}
+.t3 .th span,.t3 .tr span{text-align:center}.t3 .th span:first-child,.t3 .tr span:first-child{text-align:left}
+.t3 .tr span:last-child{font-weight:800;color:#174B36}
+.t3 .rk{color:#307449;font-weight:800;margin-right:6px}
+
+.ov{position:absolute;inset:0;background:rgba(14,30,22,.45)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#FCFEFA;border-radius:26px 26px 0 0;padding:10px 18px 22px;box-shadow:0 -10px 30px rgba(0,0,0,.2)}
+.handle{width:40px;height:5px;border-radius:5px;background:#C9D8C4;margin:0 auto 12px}
+.sheet h4{margin:0 0 4px;font-size:20px;font-weight:800}
+.sheet p{margin:0 0 12px;font-size:13px;line-height:1.45;color:#58675D}
+.pips{display:flex;gap:6px;margin:4px 0 14px}.pips i{flex:1;height:8px;border-radius:6px;background:#E1EEDD}.pips i.u{background:#307449}
+.b1{height:50px;border-radius:16px;background:#174B36;color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px;box-shadow:0 3px 0 #0B2419;margin-bottom:8px}
+.b2{height:46px;border-radius:14px;background:#fff;color:#174B36;display:grid;place-items:center;font-weight:800;font-size:14px;box-shadow:0 2px 0 #D3E2CE}
+.bdg{height:46px;border-radius:14px;background:#fff;color:#9B382F;display:grid;place-items:center;font-weight:800;font-size:14px;border:1.5px solid #E4C3BF;margin-bottom:8px}
+.opt{display:flex;align-items:center;gap:12px;padding:12px 4px;border-top:1px solid #EEF3EC}
+.opt .oi{width:38px;height:38px;border-radius:12px;background:#E9F2E5;display:grid;place-items:center;color:#174B36;font-weight:800}
+.opt b{display:block;font-size:14px}.opt span{font-size:12px;color:#58675D}
+.cell.bad{border-color:#9B382F;background:#FBF1EF;color:#9B382F;position:relative}
+.cell.bad::after{content:"!";position:absolute;top:-6px;right:-6px;width:15px;height:15px;border-radius:50%;background:#9B382F;color:#fff;font-size:10px;display:grid;place-items:center;font-weight:800;line-height:15px;text-align:center}
+.toast{margin:auto 12px 16px;background:#142E24;color:#fff;border-radius:18px;padding:12px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.toast .x{width:30px;height:30px;border-radius:10px;background:#9B382F;display:grid;place-items:center;font-weight:800}
+.toast b{display:block;font-size:14px}.toast span{font-size:12px;color:#cfe6c4}
+.toast .ok{margin-left:auto;background:#fff;color:#142E24;border-radius:10px;padding:8px 12px;font-weight:800;font-size:13px}
+.win{margin:6px 12px 0;border-radius:24px;overflow:hidden;background:linear-gradient(180deg,#1C543D,#123A2A);color:#fff;text-align:center;padding:18px 14px 14px;box-shadow:0 12px 28px rgba(23,75,54,.3);position:relative}
+.win .ring{width:64px;height:64px;border-radius:50%;margin:0 auto 8px;background:#D1EB9B;color:#123A2A;display:grid;place-items:center;font-size:30px;font-weight:800;box-shadow:0 0 0 8px rgba(209,235,155,.15),0 0 0 16px rgba(209,235,155,.07)}
+.win h3{margin:0;font-size:26px;font-weight:800}
+.win .sub{font-size:12px;color:#A9CFA0;margin-top:2px}
+.win .st{display:grid;grid-template-columns:repeat(3,1fr);margin-top:14px;background:rgba(255,255,255,.06);border-radius:14px;padding:8px 0}
+.win .st small{display:block;font-size:9px;color:#8FBF8A;letter-spacing:.12em;font-weight:700}.win .st b{font-size:20px;color:#D1EB9B}
+.win .st div+div{border-left:1px solid rgba(209,235,155,.15)}
+.tag{display:inline-block;margin-top:10px;font-size:11px;font-weight:800;background:#D1EB9B;color:#123A2A;border-radius:999px;padding:4px 10px}
+.conf{position:absolute;width:7px;height:12px;border-radius:2px;opacity:.85}
+.lines{margin:12px 12px 0;background:#fff;border-radius:18px;box-shadow:0 4px 14px rgba(23,75,54,.08)}
+.lines div{display:flex;justify-content:space-between;padding:10px 14px;font-size:13px;border-top:1px solid #EEF3EC}.lines div:first-child{border-top:0}
+.lines b{font-weight:800}
+.acts{margin:auto 12px 18px;display:flex;flex-direction:column;gap:8px}
+</style><h2>Oyun akışının geri kalanı: Hint, Check, More/Reveal, Çözüldü</h2><p class="subtitle">Hepsi kararlaştırdığımız skorbord diliyle. Kurallar aynen korunuyor: Hint/Check/Reveal sunucu tarafında, kapatmak bedava, Reveal çözülmüş sayılmaz.</p><div class="phones"><div class="pcol"><div class="phone" style="height:640px"><div class="sb"><span>9:41</span><span>●●● 82%</span></div><div class="hd"><div class="back">‹</div><div class="ttl"><b>Daily puzzle</b><span>20 Nov · Medium</span></div><div class="more">⋯</div></div><div class="t3"><div class="top num"><div><small>TIME</small><b>03:05</b></div><div><small>FILLED</small><b>6/6</b></div><div><small>HINTS</small><b>1</b></div></div>
+<div class="th"><span>CLUB</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>PTS</span></div>
+<div class="tr num"><span><i class="rk">1</i><b>UNI</b></span><span>3</span><span>2</span><span>1</span><span>0</span><span>+3</span><span>7</span></div>
+<div class="tr num"><span><i class="rk">2</i><b>ATH</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>+1</span><span>4</span></div>
+<div class="tr num"><span><i class="rk">3</i><b>NOR</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>0</span><span>4</span></div>
+<div class="tr num"><span><i class="rk">4</i><b>ROV</b></span><span>3</span><span>0</span><span>1</span><span>2</span><span>−4</span><span>1</span></div></div>
+<div class="sec"><span>FIXTURES</span><span>6 MATCHES</span></div><div class="fx"><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell given num">2</span><span class="dot"></span><span class="cell given num">1</span></span><span class="tm r">Athletic</span></div><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell  num">1</span><span class="dot"></span><span class="cell on empty num">–</span></span><span class="tm r">Rovers</span></div><div class="row"><span class="tm">United</span><span class="sc"><span class="cell empty num">–</span><span class="dot"></span><span class="cell empty num">–</span></span><span class="tm r">Athletic</span></div></div><div class="ov"></div><div class="sheet"><div class="handle"></div><h4>Use a hint?</h4><p>Opens or fixes one score box. Closing this costs nothing.</p><div style="display:flex;justify-content:space-between;background:#E9F2E5;border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:13px"><span>Hints used</span><b class="num">1 → 2</b></div><p style="margin-top:-6px;font-size:12px">A solve with hints is not counted as perfect.</p><div class="b1">Use 1 hint</div><div class="b2">Not now</div></div></div><div class="cap"><b>1 · Hint sheet.</b> Alttan yay hareketiyle açılır. Ne yapacağını tek cümlede söyler, kaç hint kullandığını ve bunun "perfect" sayılmayı etkilediğini söyler (hint sınırı yok). "Not now" ya da aşağı kaydırmak hiçbir şey tüketmez. Hint alınca sheet kapanır, açılan/düzeltilen hücre kısa bir parıltıyla belirir, kendi rengini ve "Hint" etiketini alır; mesaj hangi maç ve tarafın değiştiğini söyler.</div><button class="pick" data-choice="hint" onclick="toggleSelect(this)">Beğendim</button></div><div class="pcol"><div class="phone" style="height:640px"><div class="sb"><span>9:41</span><span>●●● 82%</span></div><div class="hd"><div class="back">‹</div><div class="ttl"><b>Daily puzzle</b><span>20 Nov · Medium</span></div><div class="more">⋯</div></div><div class="t3"><div class="top num"><div><small>TIME</small><b>03:05</b></div><div><small>FILLED</small><b>6/6</b></div><div><small>HINTS</small><b>1</b></div></div>
+<div class="th"><span>CLUB</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>PTS</span></div>
+<div class="tr num"><span><i class="rk">1</i><b>UNI</b></span><span>3</span><span>2</span><span>1</span><span>0</span><span>+3</span><span>7</span></div>
+<div class="tr num"><span><i class="rk">2</i><b>ATH</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>+1</span><span>4</span></div>
+<div class="tr num"><span><i class="rk">3</i><b>NOR</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>0</span><span>4</span></div>
+<div class="tr num"><span><i class="rk">4</i><b>ROV</b></span><span>3</span><span>0</span><span>1</span><span>2</span><span>−4</span><span>1</span></div></div>
+<div class="sec"><span>FIXTURES</span><span>6 MATCHES</span></div><div class="fx"><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell given num">2</span><span class="dot"></span><span class="cell given num">1</span></span><span class="tm r">Athletic</span></div><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell  num">1</span><span class="dot"></span><span class="cell bad num">2</span></span><span class="tm r">Rovers</span></div><div class="row"><span class="tm">United</span><span class="sc"><span class="cell  num">2</span><span class="dot"></span><span class="cell bad num">0</span></span><span class="tm r">Athletic</span></div></div><div class="toast"><div class="x">2</div><div><b>Not quite yet</b><span>2 score boxes need a change</span></div><div class="ok">OK</div></div></div><div class="cap"><b>2 · Check: yanlış.</b> Ayrı ekran yok, tahtada kalırsın. Yanlış hücreler kırmızı çerçeve ve "!" alır (sadece renk değil), altta kısa bir bildirim çıkar, tek bir hafif "hata" titreşimi. Paketin kuralına göre hücre yerine maç ya da sadece sayı gösterilir. Hücreyi değiştirince işaret kalkar.</div><button class="pick" data-choice="check" onclick="toggleSelect(this)">Beğendim</button></div><div class="pcol"><div class="phone" style="height:640px"><div class="sb"><span>9:41</span><span>●●● 82%</span></div><div class="hd"><div class="back">‹</div><div class="ttl"><b>Daily puzzle</b><span>20 Nov · Medium</span></div><div class="more">⋯</div></div><div class="t3"><div class="top num"><div><small>TIME</small><b>03:05</b></div><div><small>FILLED</small><b>6/6</b></div><div><small>HINTS</small><b>1</b></div></div>
+<div class="th"><span>CLUB</span><span>P</span><span>W</span><span>D</span><span>L</span><span>GD</span><span>PTS</span></div>
+<div class="tr num"><span><i class="rk">1</i><b>UNI</b></span><span>3</span><span>2</span><span>1</span><span>0</span><span>+3</span><span>7</span></div>
+<div class="tr num"><span><i class="rk">2</i><b>ATH</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>+1</span><span>4</span></div>
+<div class="tr num"><span><i class="rk">3</i><b>NOR</b></span><span>3</span><span>1</span><span>1</span><span>1</span><span>0</span><span>4</span></div>
+<div class="tr num"><span><i class="rk">4</i><b>ROV</b></span><span>3</span><span>0</span><span>1</span><span>2</span><span>−4</span><span>1</span></div></div>
+<div class="sec"><span>FIXTURES</span><span>6 MATCHES</span></div><div class="fx"><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell given num">2</span><span class="dot"></span><span class="cell given num">1</span></span><span class="tm r">Athletic</span></div><div class="row"><span class="tm">Northbank</span><span class="sc"><span class="cell  num">1</span><span class="dot"></span><span class="cell on empty num">–</span></span><span class="tm r">Rovers</span></div><div class="row"><span class="tm">United</span><span class="sc"><span class="cell empty num">–</span><span class="dot"></span><span class="cell empty num">–</span></span><span class="tm r">Athletic</span></div></div><div class="ov"></div><div class="sheet"><div class="handle"></div><h4>More</h4><div class="opt"><span class="oi">✎</span><div><b>Notes</b><span>Write down your reasoning</span></div></div><div class="opt"><span class="oi">≋</span><div><b>Analyze board</b><span>Beginner 1–15 only</span></div></div><div class="opt"><span class="oi" style="color:#9B382F;background:#FBF1EF">◉</span><div><b>Reveal answer</b><span>Ends this attempt, no unlock</span></div></div><div class="opt"><span class="oi">↺</span><div><b>Start new attempt</b><span>Your first result is kept</span></div></div></div></div><div class="cap"><b>3 · More sheet.</b> İkincil işler tek listede: not, (paket izin veriyorsa) Analyze, Reveal, yeni deneme. Reveal seçilince ikinci bir onay adımı açılır: "Bu deneme çözülmüş sayılmaz, sonraki seviye açılmaz", kırmızı çerçeveli "Reveal answer" ve "Cancel".</div><button class="pick" data-choice="more" onclick="toggleSelect(this)">Beğendim</button></div><div class="pcol"><div class="phone" style="height:640px"><div class="sb"><span>9:41</span><span>●●● 82%</span></div><div style="height:20px"></div><div class="win"><i class="conf" style="left:8%;top:20px;background:#D1EB9B;transform:rotate(20deg)"></i><i class="conf" style="left:18%;top:60px;background:#8FBF8A;transform:rotate(-30deg)"></i><i class="conf" style="left:84%;top:24px;background:#D1EB9B;transform:rotate(40deg)"></i><i class="conf" style="left:90%;top:70px;background:#fff;transform:rotate(-15deg)"></i><i class="conf" style="left:74%;top:12px;background:#8FBF8A;transform:rotate(60deg)"></i><i class="conf" style="left:26%;top:10px;background:#fff;transform:rotate(-50deg)"></i><div class="ring">✓</div><h3>Solved!</h3><div class="sub">Beginner · Level 9</div><div class="st num"><div><small>TIME</small><b>02:14</b></div><div><small>HINTS</small><b>0</b></div><div><small>CHECKS</small><b>1</b></div></div><span class="tag">PERFECT · NEW BEST</span></div><div class="lines num"><div><span>First attempt</span><b>02:14</b></div><div><span>Best</span><b>02:14</b></div><div><span>Pack progress</span><b>9 / 30</b></div></div><div class="acts"><div class="b1">Next level</div><div class="b2">Share</div><div style="text-align:center;font-size:13px;font-weight:700;color:#174B36;padding:6px">Back to Beginner</div></div></div><div class="cap"><b>4 · Çözüldü anı.</b> Uygulamanın tek kutlaması: tahtadaki satırlar yukarıdan aşağı hızla yeşil tikle "onaylanır" (≈0,6 sn), sonra bu kart yay hareketiyle gelir, birkaç sakin konfeti ve tek "başarı" titreşimi. Campaign'de ana buton <i>Next level</i>; Daily'de <i>Share</i> ana buton olur, altta <i>Back home</i>.</div><button class="pick" data-choice="win" onclick="toggleSelect(this)">Beğendim</button></div></div></body></html>

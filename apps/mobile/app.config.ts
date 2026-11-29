@@ -4,7 +4,7 @@ import { buildSettings } from './build-config.cjs'
 
 const { release, preview, identifier, linkHost, scheme, buildNumber, crash } = buildSettings(process.env)
 
-const plugins: NonNullable<ExpoConfig['plugins']> = [['expo-secure-store', { configureAndroidBackup: true, faceIDPermission: false }], ['expo-sqlite', { enableFTS: false }], 'expo-dev-client', 'expo-font']
+const plugins: NonNullable<ExpoConfig['plugins']> = [['expo-secure-store', { configureAndroidBackup: true, faceIDPermission: false }], ['expo-sqlite', { enableFTS: false }], 'expo-dev-client', 'expo-font', ['expo-navigation-bar', { hidden: true }]]
 if (crash) plugins.push(['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT, useNativeInit: false }])
 
 const config: ExpoConfig = {
@@ -12,7 +12,7 @@ const config: ExpoConfig = {
   slug: 'scorelogic-mobile',
   version: '0.1.0',
   scheme,
-  orientation: 'default',
+  orientation: 'portrait',
   userInterfaceStyle: 'light',
   platforms: process.env.MOBILE_DESIGN_STUDIO === 'true' ? ['ios', 'android', 'web'] : ['ios', 'android'],
   web: { bundler: 'metro', name: 'ScoreLogic Design Studio' },
@@ -21,7 +21,7 @@ const config: ExpoConfig = {
     supportsTablet: true,
     ...(buildNumber ? { buildNumber } : {}),
     ...(linkHost ? { associatedDomains: [`applinks:${linkHost}`] } : {}),
-    infoPlist: { ITSAppUsesNonExemptEncryption: false }
+    infoPlist: { ITSAppUsesNonExemptEncryption: false, CADisableMinimumFrameDurationOnPhone: true }
   },
   android: {
     package: identifier,

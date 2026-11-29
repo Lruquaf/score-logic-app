@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { StatusBar } from 'react-native'
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaProvider } from 'react-native-safe-area-context'
+import { useFonts } from 'expo-font'
 import { nativeSessionDataSchema } from '@scorelogic/contracts'
 import { initDiagnostics } from './diagnostics'
 import { CrashBoundary } from './ui/CrashBoundary'
@@ -9,9 +10,9 @@ import { environmentNamespace, openDraftStore, randomSource, secureVault } from 
 import { SessionClient } from './core/session'
 import { PuzzleController } from './core/controller'
 import { LifecycleCoordinator, MobileRuntime, failureKind } from './core/runtime'
-import { AppShell } from './ui/AppShell'
-import { StatusView } from './ui/StatusView'
-import { styles } from './ui/primitives'
+import { AppRoot } from './ui/navigation/RootStack'
+import { FullScreenState } from './ui/screens/states/FullScreenState'
+import { fontMap } from './ui/theme/fonts'
 import type { Services } from './ui/services'
 
 // One bootstrap per JS process also prevents StrictMode/fast remounts from racing
@@ -29,7 +30,7 @@ function openServices(): Promise<Services> {
     const runtime = new MobileRuntime(client, store, controller)
     const lifecycle = new LifecycleCoordinator(controller)
     await runtime.start()
-    return { controller, client, runtime, lifecycle, config }
+    return { controller, client, runtime, lifecycle, config: { ...config, firstRunTutorial: true } }
   })().catch(error => { bootPromise = null; throw error })
   return bootPromise
 }
@@ -37,12 +38,22 @@ export default function App() {
   const [services, setServices] = useState<Services | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [attempt, setAttempt] = useState(0)
+  // A font error is not fatal: text falls back to the system face and the app stays usable.
+  const [fontsReady, fontError] = useFonts(fontMap)
   useEffect(() => {
     let active = true
     void openServices().then(value => { if (active) setServices(value) }).catch(reason => { if (active) setError(reason) })
     return () => { active = false }
   }, [attempt])
-  return <SafeAreaProvider><StatusBar barStyle="dark-content" /><SafeAreaView edges={['bottom', 'left', 'right']} style={styles.safe}>
-    {services ? <CrashBoundary><AppShell services={services} /></CrashBoundary> : <StatusView issue={error ? failureKind(error) : null} message={error instanceof Error ? error.message : null} pending={!error} retry={() => { setError(null); setAttempt(value => value + 1) }} />}
-  </SafeAreaView></SafeAreaProvider>
+  const ready = fontsReady || fontError !== null
+  const retry = () => { setError(null); setAttempt(value => value + 1) }
+  return <SafeAreaProvider><StatusBar barStyle="dark-content" />
+    {services && ready
+      ? <CrashBoundary><AppRoot services={services} /></CrashBoundary>
+      : error
+        ? <FullScreenState icon="offline" title={titleFor(error)} body={error instanceof Error ? error.message : 'Reconnect and try again. Your saved data is preserved.'} actions={[{ title: 'Try again', variant: 'primary', onPress: retry }]} />
+        : <FullScreenState icon="timer" title="Opening ScoreLogic" pendingLabel="Restoring your session and saved data" actions={[]} />}
+  </SafeAreaProvider>
 }
+const failureTitles = { offline: 'You are offline', session: 'Restore your session', maintenance: 'The service is temporarily unavailable', storage: 'Your saved data needs attention', request: 'Could not continue' } as const
+function titleFor(error: unknown) { return failureTitles[failureKind(error)] }

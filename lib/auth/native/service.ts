@@ -13,6 +13,9 @@ import {
 } from '@/lib/auth/native/crypto'
 import { prisma } from '@/lib/db/prisma'
 import { acquireUserIdentityLocks } from '@/lib/db/queries/identity'
+import { checkUsernameFormat } from '@/lib/auth/username'
+
+export const usernameTaken = () => new NativeAuthError(409, 'USERNAME_TAKEN', 'This username is taken.', { reason: 'TAKEN' })
 
 export interface NativePrincipal {
   userId: string
@@ -21,7 +24,7 @@ export interface NativePrincipal {
 }
 
 export interface NativeAuthResult {
-  user: { id: string; email: string | null; isAnonymous: boolean }
+  user: { id: string; email: string | null; isAnonymous: boolean; username: string | null }
   session: { id: string; accessToken: string; refreshToken: string; accessTokenExpiresAt: string; refreshTokenExpiresAt: string }
   merge?: AnonymousMergeResult
 }
@@ -102,7 +105,7 @@ async function replay(tx: Tx, params: { scope: string; commandId: string; reques
   }
   return {
     ...result,
-    user: { id: session.user.id, email: session.user.email, isAnonymous: session.user.isAnonymous },
+    user: { id: session.user.id, email: session.user.email, isAnonymous: session.user.isAnonymous, username: session.user.username },
     session: { ...result.session, ...await signNativeAccessToken({ userId: session.user.id, sessionId: session.id, isAnonymous: session.user.isAnonymous }, params.now) }
   }
 }
@@ -127,7 +130,7 @@ export async function createNativeGuest(input: {
     if (await tx.nativeSession.findUnique({ where: { installationHash } })) {
       throw conflict('This installation already has a session. Recover or refresh it instead.', 'INSTALLATION_ALREADY_REGISTERED')
     }
-    const user = await tx.user.create({ data: { isAnonymous: true, nativeGuest: true }, select: { id: true, email: true, isAnonymous: true } })
+    const user = await tx.user.create({ data: { isAnonymous: true, nativeGuest: true }, select: { id: true, email: true, isAnonymous: true, username: true } })
     const result = await issue(tx, user, { installationHash, now })
     await storeReceipt(tx, { scope, commandId: input.commandId, requestHash, result, now })
     return result
@@ -152,6 +155,8 @@ async function moveGuestCommands(tx: Tx, sourceUserId: string, targetUserId: str
 
 export async function authenticateNative(input: {
   email: string; password: string; commandId: string; mode: 'login' | 'register';
+  /** Register only: the username to claim with the account (contract 1.4 clients always send it). */
+  username?: string;
   guestRefreshToken?: string; guestBarrier?: { commandsSettled: true; draftsSynced: true }
 }, db: Database = prisma): Promise<NativeAuthResult> {
   validateCommand(input.commandId)
@@ -163,9 +168,12 @@ export async function authenticateNative(input: {
       throw conflict('Save the guest draft and settle pending commands before signing in.', 'GUEST_BARRIER_REQUIRED')
     }
   }
+  const claim = input.mode === 'register' && input.username !== undefined ? checkUsernameFormat(input.username) : null
+  if (claim && !claim.ok) throw new NativeAuthError(400, 'BAD_REQUEST', 'Choose a different username.', { reason: claim.reason })
   const scope = accountScope(parsed.email)
   const requestHash = authRequestHash({ mode: input.mode, email: parsed.email, password: parsed.password,
-    guest: input.guestRefreshToken ? credentialHash(input.guestRefreshToken) : null })
+    guest: input.guestRefreshToken ? credentialHash(input.guestRefreshToken) : null,
+    ...(claim?.ok ? { username: claim.username } : {}) })
   return db.$transaction(async (tx) => {
     await lock(tx, scope)
     const now = new Date()
@@ -182,7 +190,9 @@ export async function authenticateNative(input: {
     }
     if (input.mode === 'register') {
       if (user) throw new NativeAuthError(409, 'EMAIL_IN_USE', 'An account with this email already exists.')
-      user = await tx.user.create({ data: { email: parsed.email, passwordHash: await hashPassword(parsed.password), isAnonymous: false, name: parsed.email.split('@')[0] } })
+      if (claim?.ok && await tx.user.findUnique({ where: { usernameKey: claim.key }, select: { id: true } })) throw usernameTaken()
+      user = await tx.user.create({ data: { email: parsed.email, passwordHash: await hashPassword(parsed.password), isAnonymous: false, name: parsed.email.split('@')[0],
+        ...(claim?.ok ? { username: claim.username, usernameKey: claim.key } : {}) } })
     } else if (!user || user.isAnonymous || !await verifyPassword(parsed.password, user.passwordHash)) {
       throw new NativeAuthError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
     }
@@ -207,11 +217,13 @@ export async function authenticateNative(input: {
     }
     // A concurrent deletion that won the identity lock must not create a session.
     if (!await tx.user.findUnique({ where: { id: account.id } })) throw unauthorized()
-    const result: NativeAuthResult = { ...await issue(tx, { id: account.id, email: account.email, isAnonymous: false }, { now }), ...(merge ? { merge } : {}) }
+    const result: NativeAuthResult = { ...await issue(tx, { id: account.id, email: account.email, isAnonymous: false, username: account.username }, { now }), ...(merge ? { merge } : {}) }
     await storeReceipt(tx, { scope, commandId: input.commandId, requestHash, result, now })
     return result
   }, transactionOptions).catch((error: unknown) => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      // A concurrent sign-up won the same unique value: the username key or the email.
+      if (String(error.meta?.target ?? '').includes('usernameKey')) throw usernameTaken()
       throw new NativeAuthError(409, 'EMAIL_IN_USE', 'An account with this email already exists.')
     }
     throw error
@@ -247,7 +259,7 @@ export async function refreshNativeSession(input: { refreshToken: string; comman
     const refreshExpiresAt = session.absoluteExpiresAt && session.absoluteExpiresAt < idleExpiry ? session.absoluteExpiresAt : idleExpiry
     await tx.nativeSession.update({ where: { id: sessionId }, data: { refreshTokenHash: credentialHash(refreshToken), refreshExpiresAt, lastUsedAt: now } })
     const result: NativeAuthResult = {
-      user: { id: session.user.id, email: session.user.email, isAnonymous: session.user.isAnonymous },
+      user: { id: session.user.id, email: session.user.email, isAnonymous: session.user.isAnonymous, username: session.user.username },
       session: { id: sessionId, refreshToken, refreshTokenExpiresAt: refreshExpiresAt.toISOString(),
         ...await signNativeAccessToken({ userId: session.user.id, sessionId, isAnonymous: session.user.isAnonymous }, now) }
     }
