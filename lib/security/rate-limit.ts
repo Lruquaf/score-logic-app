@@ -26,6 +26,7 @@ export interface RateLimitResult {
 
 export const RATE_LIMIT_RULES = {
   auth: { name: 'auth', limit: 20, window: '1 m', windowMs: 60_000 },
+  loginFailure: { name: 'login-failure', limit: 10, window: '15 m', windowMs: 900_000 },
   attempt: { name: 'attempt', limit: 60, window: '1 m', windowMs: 60_000 },
   submit: { name: 'submit', limit: 10, window: '1 m', windowMs: 60_000 },
   progress: { name: 'progress', limit: 120, window: '1 h', windowMs: 3_600_000 },
@@ -141,6 +142,37 @@ export async function evaluateRateLimit(
   }
 
   return evaluateInMemoryRateLimit(rule, identifier)
+}
+
+async function isRateLimitExhausted(rule: RateLimitRule, identifier: string) {
+  if (isRedisConfigured()) {
+    const limiter = getUpstashLimiter(rule)
+    if (limiter) {
+      try {
+        return (await limiter.getRemaining(identifier)).remaining <= 0
+      } catch (error) {
+        if (isRedisRequired()) throw new RateLimitBackendUnavailableError({ cause: error })
+      }
+    }
+  } else if (isRedisRequired()) {
+    throw new RateLimitBackendUnavailableError()
+  }
+
+  const bucket = inMemoryBuckets.get(`${rule.name}:${identifier}`)
+  return Boolean(bucket && bucket.reset > Date.now() && bucket.count >= rule.limit)
+}
+
+function loginFailureKey(normalizedEmail: string) {
+  return `login-failure:${hashIdentifier(normalizedEmail)}`
+}
+
+/** Per-account guard: true once the account has too many recent failed logins, before the password is checked. */
+export function isLoginLocked(normalizedEmail: string) {
+  return isRateLimitExhausted(RATE_LIMIT_RULES.loginFailure, loginFailureKey(normalizedEmail))
+}
+
+export async function recordLoginFailure(normalizedEmail: string) {
+  await evaluateRateLimit(RATE_LIMIT_RULES.loginFailure, loginFailureKey(normalizedEmail))
 }
 
 function trustedProxyHops() {
