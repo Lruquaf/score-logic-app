@@ -1,5 +1,5 @@
 import { AccessibilityInfo, Alert } from 'react-native'
-import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { DeleteScreen } from '../../src/ui/screens/account/DeleteScreen'
 import type { Services } from '../../src/ui/services'
 import { openApp } from './support/app-harness'
@@ -11,8 +11,9 @@ beforeEach(() => {
 afterEach(() => { jest.restoreAllMocks(); jest.clearAllMocks() })
 
 const openAccount = async () => { await userEvent.press(screen.getByRole('button', { name: 'Account' })); await screen.findByTestId('account-screen') }
-const fillRegister = async (confirm = 'test-password') => {
+const fillRegister = async (confirm = 'test-password', username = 'Star_Player') => {
   await fireEvent.changeText(screen.getByLabelText('Email'), 'player@example.invalid')
+  await fireEvent.changeText(screen.getByLabelText('Username'), username)
   await fireEvent.changeText(screen.getByLabelText('Password'), 'test-password')
   await fireEvent.changeText(screen.getByLabelText('Confirm password'), confirm)
 }
@@ -32,11 +33,12 @@ test('guest account shows "Playing as guest", Create account first and Sign in s
   } finally { await h.close() }
 })
 
-test('signed-in account shows the email, Sign out and a separate danger Delete account', async () => {
+test('signed-in account shows the username instead of the email, Sign out and a separate danger Delete account', async () => {
   const h = await openApp({ signedIn: true })
   try {
     await openAccount()
-    expect(screen.getByText('player@example.invalid')).toBeVisible()
+    expect(screen.getByText('@Star_Player')).toBeVisible()
+    expect(screen.queryByText('player@example.invalid')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible()
     expect(screen.getByRole('button', { name: 'Delete account' })).toBeVisible()
@@ -179,5 +181,77 @@ test('account info rows show a focus ring', async () => {
     await openAccount()
     await fireEvent(screen.getByRole('button', { name: 'Privacy' }), 'focus')
     expect(screen.getByRole('button', { name: 'Privacy' })).toHaveStyle({ outlineWidth: 3 })
+  } finally { await h.close() }
+})
+
+test('sign-up asks for a username, checks it as you type and sends it with the account', async () => {
+  jest.useFakeTimers()
+  try {
+    const h = await openApp()
+    try {
+      await openAccount()
+      await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+      await fireEvent.changeText(screen.getByLabelText('Username'), 'ab')
+      expect(screen.getByText('Use 3–20 letters, numbers or _.')).toBeVisible()
+      await fireEvent.changeText(screen.getByLabelText('Username'), 'Taken_1')
+      await act(async () => { jest.advanceTimersByTime(450) })
+      expect(await screen.findByText('This username is taken.')).toBeVisible()
+      await fireEvent.changeText(screen.getByLabelText('Username'), 'Fresh_Name')
+      await act(async () => { jest.advanceTimersByTime(450) })
+      expect(await screen.findByText('Available')).toBeVisible()
+      await fireEvent.changeText(screen.getByLabelText('Email'), 'player@example.invalid')
+      await fireEvent.changeText(screen.getByLabelText('Password'), 'test-password')
+      await fireEvent.changeText(screen.getByLabelText('Confirm password'), 'test-password')
+      await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+      await waitFor(() => expect(h.authBodies).toHaveLength(1))
+      expect(h.authBodies[0].username).toBe('Fresh_Name')
+      expect(await screen.findByTestId('home-screen')).toBeVisible()
+      expect(h.services.runtime.getSnapshot().identity!.username).toBe('Fresh_Name')
+    } finally { await h.close() }
+  } finally { jest.useRealTimers() }
+})
+
+test('sign-up refuses an invalid username before sending anything', async () => {
+  const h = await openApp()
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+    await fillRegister('test-password', 'x')
+    await userEvent.press(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByText('Choose a username: 3–20 letters, numbers or _.')).toBeVisible()
+    expect(h.authBodies).toHaveLength(0)
+  } finally { await h.close() }
+})
+
+test('an account without a username is asked once per launch, and "Not now" keeps the app usable', async () => {
+  const h = await openApp({ signedIn: true, username: null, tutorialSeen: true })
+  try {
+    expect(await screen.findByTestId('username-screen')).toBeVisible()
+    expect(screen.getByText('Choose your username')).toBeVisible()
+    await userEvent.press(screen.getByRole('button', { name: 'Not now' }))
+    expect(await screen.findByTestId('home-screen')).toBeVisible()
+    await openAccount()
+    expect(screen.getByRole('button', { name: 'Choose a username' })).toBeVisible()
+    await userEvent.press(screen.getByRole('button', { name: 'Back' }))
+    expect(await screen.findByTestId('home-screen')).toBeVisible()
+    expect(screen.queryByTestId('username-screen')).toBeNull()
+  } finally { await h.close() }
+})
+
+test('changing the username saves it, and a taken name shows the error under the field', async () => {
+  const h = await openApp({ signedIn: true })
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Change username' }))
+    expect(await screen.findByTestId('username-screen')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Not now' })).toBeNull()
+    await fireEvent.changeText(screen.getByLabelText('Username'), 'Taken_1')
+    await userEvent.press(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('This username is taken.')).toBeVisible()
+    await fireEvent.changeText(screen.getByLabelText('Username'), 'New_Name')
+    await userEvent.press(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByTestId('account-screen')).toBeVisible()
+    expect(screen.getByText('@New_Name')).toBeVisible()
+    expect(h.usernameBodies.at(-1)).toEqual({ username: 'New_Name' })
   } finally { await h.close() }
 })

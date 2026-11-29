@@ -7,11 +7,14 @@ type Props = Omit<TextInputProps, 'style' | 'accessibilityLabel'> & {
   label: string
   /** Shown under the field in the danger colour. */
   error?: string | null
+  /** A status line under the field when there is no error (e.g. "Available"): `good` in the field colour, `bad` in danger. */
+  hint?: string | null
+  hintTone?: 'muted' | 'good' | 'bad'
   ref?: React.Ref<React.ComponentRef<typeof TextInput>>
 }
 
 /** Labelled form field (spec 8.8): white, cellLine border, field-coloured ring on focus, error underneath. */
-export function Field({ label, error, ref, onFocus, onBlur, ...input }: Props) {
+export function Field({ label, error, hint, hintTone = 'muted', ref, onFocus, onBlur, ...input }: Props) {
   const [focused, setFocused] = useState(false)
   return (
     <View style={styles.wrap}>
@@ -25,7 +28,8 @@ export function Field({ label, error, ref, onFocus, onBlur, ...input }: Props) {
         onBlur={event => { setFocused(false); onBlur?.(event) }}
         style={[styles.input, error ? styles.invalid : null, focused && styles.focused]}
       />
-      {error ? <Txt variant="body" color={color.danger} accessibilityRole="alert">{error}</Txt> : null}
+      {error ? <Txt variant="body" color={color.danger} accessibilityRole="alert">{error}</Txt>
+        : hint ? <Txt variant="body" weight={hintTone === 'muted' ? 400 : 700} color={hintTone === 'good' ? color.field : hintTone === 'bad' ? color.danger : color.muted} accessibilityLiveRegion="polite">{hint}</Txt> : null}
     </View>
   )
 }

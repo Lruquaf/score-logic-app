@@ -16,13 +16,14 @@ export const statsFixture = { totalSolved: 28, successfulAttempts: 31, totalAtte
 
 /** Mutable switches a test can flip after the app is open: URL fragments that never answer, and a failing history read. */
 export type Switches = { hang: string[]; historyFails: boolean; fail?: Record<string, number> }
-type Options = { wrongLogin?: boolean; signedIn?: boolean; stats?: typeof statsFixture | null; supportUrl?: string; switches?: Switches; firstRunTutorial?: boolean; tutorialSeen?: boolean; catalog?: 'missing' }
+type Options = { wrongLogin?: boolean; signedIn?: boolean; /** Signed-in account's username; defaults to Star_Player, null = none chosen yet. */ username?: string | null; stats?: typeof statsFixture | null; supportUrl?: string; switches?: Switches; firstRunTutorial?: boolean; tutorialSeen?: boolean; catalog?: 'missing' }
 
 /** The real app root over a scripted API: Home, stats, history, auth and account deletion. */
 export async function openApp(options: Options = {}) {
   const saved = vault(), database = store(), rng = random(), daily = examplePuzzle() as Puzzle
   let user = identity(), loginFails = Boolean(options.wrongLogin)
-  if (options.signedIn) { user.user.id = 'account-one'; user.user.email = 'player@example.invalid'; user.user.isAnonymous = false }
+  if (options.signedIn) { user.user.id = 'account-one'; user.user.email = 'player@example.invalid'; user.user.isAnonymous = false; user.user.username = options.username === undefined ? 'Star_Player' : options.username }
+  const takenNames = new Set(['taken_1']), usernameBodies: Record<string, unknown>[] = []
   const stuck: Array<() => void> = []
   const authBodies: Record<string, unknown>[] = [], deleteBodies: Record<string, unknown>[] = [], reads: string[] = []
   const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT']
@@ -36,8 +37,21 @@ export async function openApp(options: Options = {}) {
     if (url.endsWith('/auth/login') || url.endsWith('/auth/register')) {
       authBodies.push(JSON.parse(String(request?.body)))
       if (loginFails) { loginFails = false; return json({ error: { code: 'INVALID_CREDENTIALS', message: 'Email or password is incorrect.' } }, 401) }
-      user = identity('account-one'); user.user.email = 'player@example.invalid'; user.user.isAnonymous = false
+      const body = authBodies.at(-1)!
+      if (typeof body.username === 'string' && takenNames.has(body.username.toLowerCase())) return json({ error: { code: 'USERNAME_TAKEN', message: 'This username is taken.', details: { reason: 'TAKEN' } } }, 409)
+      user = identity('account-one'); user.user.email = 'player@example.invalid'; user.user.isAnonymous = false; user.user.username = typeof body.username === 'string' ? body.username : url.endsWith('/auth/login') ? 'Star_Player' : null
       return json(envelope(user))
+    }
+    if (url.includes('/account/username')) {
+      if (request?.method === 'POST') {
+        const body = JSON.parse(String(request.body)); usernameBodies.push(body)
+        if (takenNames.has(String(body.username).toLowerCase())) return json({ error: { code: 'USERNAME_TAKEN', message: 'This username is taken.', details: { reason: 'TAKEN' } } }, 409)
+        user = { ...user, user: { ...user.user, username: body.username } }
+        await saved.set('session', user)
+        return json(envelope({ user: user.user }))
+      }
+      const name = new URL(url).searchParams.get('name') ?? ''
+      return json(envelope(!/^[A-Za-z0-9_]{3,20}$/.test(name) ? { available: false, reason: 'INVALID' } : name.toLowerCase() === 'admin' ? { available: false, reason: 'RESERVED' } : takenNames.has(name.toLowerCase()) ? { available: false, reason: 'TAKEN' } : { available: true }))
     }
     if (url.endsWith('/account/delete')) { deleteBodies.push(JSON.parse(String(request?.body))); return json(envelope({ deleted: true })) }
     if (url.endsWith('/puzzles/campaign')) return options.catalog === 'missing' ? json({ error: { code: 'MAINTENANCE', message: 'Levels are unavailable.' } }, 503) : json(envelope({ puzzles: catalog, progress: [] }))
@@ -51,5 +65,5 @@ export async function openApp(options: Options = {}) {
   await runtime.start()
   const services: Services = { client, controller, runtime, lifecycle: new LifecycleCoordinator(controller), config: { apiOrigin: origin, webOrigin: origin, scheme: 'scorelogic-dev', supportUrl: options.supportUrl, firstRunTutorial: options.firstRunTutorial } }
   const view = await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, bottom: 0, left: 0, right: 0 } }}><AppRoot services={services} /></SafeAreaProvider>)
-  return { services, database, authBodies, deleteBodies, reads, close: async () => { await view.unmount(); controller.dispose(); stuck.forEach(release => release()) } }
+  return { services, database, authBodies, deleteBodies, usernameBodies, reads, close: async () => { await view.unmount(); controller.dispose(); stuck.forEach(release => release()) } }
 }

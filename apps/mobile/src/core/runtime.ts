@@ -102,7 +102,10 @@ export class MobileRuntime {
       return { data: parser.parse(saved), cached: true }
     }
   }
-  async authenticate(kind: 'login' | 'register', email: string, password: string) {
+  private usernamePrompted = false
+  /** True the first time it is asked in this launch, false afterwards: the "choose a username" screen never nags twice. */
+  takeUsernamePrompt() { if (this.usernamePrompted) return false; this.usernamePrompted = true; return true }
+  async authenticate(kind: 'login' | 'register', email: string, password: string, username?: string) {
     if (this.changing) throw new Error('Wait for the current session change.')
     const recovering = this.state.phase === 'blocked' && this.state.issue === 'session' && this.state.identity?.isAnonymous === false
     this.changing = true
@@ -111,17 +114,24 @@ export class MobileRuntime {
     try {
       await this.client.vault.set('auth-return', this.intent)
       const barrier = recovering ? { commandsSettled: true as const, draftsSynced: true as const } : await this.controller.flushBeforeAccountChange(this.state.identity?.id) ?? { commandsSettled: true as const, draftsSynced: true as const }
-      await this.client.authenticate(kind, email, password, barrier)
+      await this.client.authenticate(kind, email, password, barrier, username)
       await this.controller.resetOwner()
       await this.start()
     } catch (error) {
-      if (error instanceof ApiError && ['INVALID_CREDENTIALS', 'EMAIL_TAKEN', 'EMAIL_IN_USE', 'BAD_REQUEST', 'CONFLICT'].includes(error.code) && !await this.client.vault.get('auth-pending')) {
+      if (error instanceof ApiError && ['INVALID_CREDENTIALS', 'EMAIL_TAKEN', 'EMAIL_IN_USE', 'USERNAME_TAKEN', 'BAD_REQUEST', 'CONFLICT'].includes(error.code) && !await this.client.vault.get('auth-pending')) {
         this.publish({ phase: recovering ? 'blocked' : 'ready', issue: recovering ? 'session' : null, message: recovering ? 'Sign in again to restore this account.' : null })
         await this.client.vault.remove('auth-return')
       }
       else { this.report(error); this.publish({ phase: 'blocked' }) }
       throw error
     } finally { this.changing = false; this.controller.lockEdits(false); this.publish({ transition: false }) }
+  }
+  /** Sets or changes the signed-in account's username and publishes the updated identity. */
+  async setUsername(name: string) {
+    const owner = this.state.identity?.id
+    const user = await this.client.setUsername(name)
+    if (this.state.identity?.id === owner && user.id === owner) this.publish({ identity: { ...this.state.identity!, username: user.username ?? null } })
+    return user
   }
   async startNewGuest() {
     if (!this.changing) await this.controller.settleBackground() // A background save or pause finishes first; it never refuses the change.

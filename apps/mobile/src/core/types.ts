@@ -15,7 +15,8 @@ export interface Meta {
 export interface Envelope<T> { data: T; meta: Meta }
 export interface SessionData {
   merge?: { sourceUserId: string; targetUserId: string; status: string }
-  user: { id: string; email: string | null; isAnonymous: boolean }
+  /** Contract 1.4 adds `username` (null until chosen); sessions saved by older builds have no field and count as null. */
+  user: { id: string; email: string | null; isAnonymous: boolean; username?: string | null }
   session: { id: string; accessToken: string; refreshToken: string; accessTokenExpiresAt: string; refreshTokenExpiresAt: string }
 }
 export interface Puzzle {

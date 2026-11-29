@@ -14,7 +14,7 @@ const rows: { kind: InfoKind | 'help'; label: string; icon: IconName }[] = [
 ]
 
 /** Account (spec 8.8): who is playing, sign in or out, help and info, and the separate deletion zone. */
-export function AccountScreen({ services, onBack, onLogin, onRegister, onDelete, onInfo }: { services: Services; onBack: () => void; onLogin: () => void; onRegister: () => void; onDelete: () => void; onInfo: (kind: InfoKind | 'help') => void }) {
+export function AccountScreen({ services, onBack, onLogin, onRegister, onDelete, onInfo, onUsername }: { services: Services; onBack: () => void; onLogin: () => void; onRegister: () => void; onDelete: () => void; onInfo: (kind: InfoKind | 'help') => void; onUsername: (mode: 'choose' | 'change') => void }) {
   const state = useSyncExternalStore(services.runtime.subscribe, services.runtime.getSnapshot)
   const [saved, setSaved] = useState<string | null>(null), [error, setError] = useState<string | null>(null)
   const guest = !state.identity || state.identity.isAnonymous
@@ -24,14 +24,16 @@ export function AccountScreen({ services, onBack, onLogin, onRegister, onDelete,
     return () => { active = false }
   }, [services, state.identity])
   const confirmSignOut = () => Alert.alert('Sign out?', 'Your account history stays on the server. Saved guest play starts separately after sign-out.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', onPress: () => { void services.runtime.logout().catch(reason => setError(reason instanceof Error ? reason.message : 'Could not sign out.')) } }])
-  const name = guest ? 'Playing as guest' : state.identity?.email ?? 'Signed in'
+  // The username is the account's public face; the email is never shown here (it is only used to sign in).
+  const username = guest ? null : state.identity?.username ?? null
+  const name = guest ? 'Playing as guest' : username ? `@${username}` : 'Signed in'
 
   return (
     <View testID="account-screen" style={styles.screen}>
       <ScreenHeader title="Account" onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={[styles.who, gradientBg('continue')]}>
-          <View style={styles.avatar}><Txt variant="title" color={color.card} importantForAccessibility="no">{guest ? 'G' : (state.identity?.email ?? '?').charAt(0).toUpperCase()}</Txt></View>
+          <View style={styles.avatar}><Txt variant="title" color={color.card} importantForAccessibility="no">{guest ? 'G' : (username ?? state.identity?.email ?? '?').charAt(0).toUpperCase()}</Txt></View>
           <View style={styles.flex}>
             <Txt variant="cardTitle" color={color.card} numberOfLines={1}>{name}</Txt>
             <Txt variant="body" color="#E6F5DF">{guest ? 'Progress is saved on this phone' : 'Your progress is saved to your account'}</Txt>
@@ -46,7 +48,18 @@ export function AccountScreen({ services, onBack, onLogin, onRegister, onDelete,
             </View>
             <Txt variant="body" color={color.muted} style={styles.note}>Your guest progress moves into your account when you sign up.</Txt>
           </>
-        ) : <Button title="Sign out" variant="light" icon="signOut" disabled={state.transition} onPress={confirmSignOut} />}
+        ) : (
+          <>
+            <Card style={styles.list}>
+              <PressRow label={username ? 'Change username' : 'Choose a username'} onPress={() => onUsername(username ? 'change' : 'choose')} style={styles.listRow}>
+                <View style={styles.icon}><Icon name="account" size={17} color={color.forest} /></View>
+                <Txt variant="cardTitle" weight={600} style={styles.flex}>{username ? 'Change username' : 'Choose a username'}</Txt>
+                <Icon name="chevron" size={16} color={color.faintSoft} />
+              </PressRow>
+            </Card>
+            <Button title="Sign out" variant="light" icon="signOut" disabled={state.transition} onPress={confirmSignOut} />
+          </>
+        )}
         <Txt variant="label" color={color.muted} style={styles.label}>Help & info</Txt>
         <Card style={styles.list}>
           {rows.map(row => (

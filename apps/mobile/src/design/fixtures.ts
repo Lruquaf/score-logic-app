@@ -10,12 +10,12 @@ import type { Services } from '../ui/services'
 
 export const studioStates = ['ready', 'loading', 'offline', 'section-error', 'update-required', 'conflict', 'session-gate'] as const
 export type StudioState = typeof studioStates[number]
-export const studioScreens = ['Home', 'Home+Continue', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Login', 'Register', 'Delete', 'How to play'] as const
+export const studioScreens = ['Home', 'Home+Continue', 'Pack', 'Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)', 'Stats', 'Stats empty', 'Account guest', 'Account signed-in', 'Account no username', 'Login', 'Register', 'Delete', 'How to play'] as const
 export type StudioScreen = typeof studioScreens[number]
 /** Studio screens that open the real game route (daily) through the shell. */
 export const gameScreens: ReadonlySet<StudioScreen> = new Set<StudioScreen>(['Game', 'Game+Analyze', 'Game+Notes', 'Hint sheet', 'Check wrong', 'More', 'Reveal confirm', 'Solved', 'Solved (revealed)'])
 /** Studio screens that open on top of Home. */
-const accountRoutes: Partial<Record<StudioScreen, 'Account' | 'Login' | 'Register' | 'Delete' | 'Help'>> = { 'Account guest': 'Account', 'Account signed-in': 'Account', Login: 'Login', Register: 'Register', Delete: 'Delete', 'How to play': 'Help' }
+const accountRoutes: Partial<Record<StudioScreen, 'Account' | 'Login' | 'Register' | 'Delete' | 'Help'>> = { 'Account guest': 'Account', 'Account signed-in': 'Account', 'Account no username': 'Account', Login: 'Login', Register: 'Register', Delete: 'Delete', 'How to play': 'Help' }
 export const studioOrigin = 'https://design.scorelogic.invalid'
 export const exampleScores = [[2, 1], [1, 1], [0, 1], [3, 0], [2, 2], [0, 2]]
 const packs = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
@@ -79,7 +79,7 @@ const exampleStars = [3, 3, 2, 3, 1, 2, 3, 2] as const
 /** `card` (1-6) opens How to play at that card, e.g. 4 for the solving demo, 5 for Analyze. */
 export async function createStudioServices(state: StudioState = 'ready', screen: StudioScreen = 'Home', card = 1): Promise<Services> {
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
-  let user: SessionData = { user: screen === 'Account signed-in' ? { id: 'studio-account', email: 'player@example.invalid', isAnonymous: false } : { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
+  let user: SessionData = { user: screen === 'Account signed-in' || screen === 'Account no username' ? { id: 'studio-account', email: 'player@example.invalid', isAnonymous: false, username: screen === 'Account signed-in' ? 'Star_Player' : null } : { id: 'studio-guest', email: null, isAnonymous: true }, session: { id: rng.uuid(), accessToken: 'design-access'.repeat(8), refreshToken: 'design-refresh'.repeat(8), accessTokenExpiresAt: new Date(Date.now() + 3600_000).toISOString(), refreshTokenExpiresAt: new Date(Date.now() + 86400_000).toISOString() } }
   await ports.vault.set('session', user)
   // Game+Analyze opens Beginner level 9 (Assisted analysis); the other game screens open the daily.
   await ports.vault.set('auth-return', screen === 'Game+Analyze' ? { target: 'ckscorepuzzlecamp000000009' } : gameScreens.has(screen) || state === 'conflict' ? { target: 'daily' } : { tab: screen.startsWith('Stats') ? 'Stats' : 'Home' })
@@ -122,6 +122,17 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
         return { puzzleId: item.id, status: g.status, bestStars: g.bestStars ?? 0, attempts: g.attempts, hintsUsed: g.hintsUsed, answerRevealed: g.answerRevealed, answerRevealedAt: g.answerRevealedAt, timeTakenSec: g.timeTakenSec, completedAt: g.completedAt, updatedAt: g.completedAt!, puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: item.difficulty, dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel } }
       })
       return response(wrap({ puzzles: catalog, progress }))
+    }
+    if (path === '/account/username') {
+      // Studio-only fake: 'taken_1' is taken and 'admin' reserved; the real rules live on the server.
+      if (request?.method === 'POST') {
+        const wanted = String(JSON.parse(String(request.body)).username)
+        if (wanted.toLowerCase() === 'taken_1') return response({ error: { code: 'USERNAME_TAKEN', message: 'This username is taken.', details: { reason: 'TAKEN' } } }, 409)
+        user = { ...user, user: { ...user.user, username: wanted } }
+        return response(wrap({ user: user.user }))
+      }
+      const name = new URL(url).searchParams.get('name') ?? ''
+      return response(wrap(!/^[A-Za-z0-9_]{3,20}$/.test(name) ? { available: false, reason: 'INVALID' } : name.toLowerCase() === 'admin' ? { available: false, reason: 'RESERVED' } : name.toLowerCase() === 'taken_1' ? { available: false, reason: 'TAKEN' } : { available: true }))
     }
     if (path === '/user/stats') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, stats: screen === 'Stats empty' ? null : { totalSolved: 28, successfulAttempts: 31, totalAttempts: 42, firstTrySolves: 16, assistedSolves: 12, answerReveals: 2, perfectSolves: 16, totalTimeSec: 6720, bestDurationSec: 96, solvedEasy: 16, solvedMedium: 9, solvedHard: 3, currentStreak: 4, bestStreak: 7, avgTimeSec: 240 } }))
     if (path === '/user/progress') return response(wrap({ user: { userId: user.user.id, isAnonymous: user.user.isAnonymous }, progress: { totalStarted: screen === 'Stats empty' ? 0 : 6, totalCompleted: screen === 'Stats empty' ? 0 : 2, byStatus: { IN_PROGRESS: screen === 'Stats empty' ? 0 : 4, COMPLETED: screen === 'Stats empty' ? 0 : 2, ABANDONED: 0 }, entries: screen === 'Stats empty' ? [] : catalog.slice(0, 6).map((item, index) => ({ puzzleId: item.id, status: index < 2 ? 'COMPLETED' as const : 'IN_PROGRESS' as const, attempts: index + 1, hintsUsed: index, answerRevealed: false, answerRevealedAt: null, timeTakenSec: index < 2 ? 125 + index * 20 : null, completedAt: null, updatedAt: new Date(Date.now() - index * 86_400_000).toISOString(), puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: item.difficulty, dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel } })), pageInfo: { limit: 6, hasMore: false, nextCursor: null } } }))
