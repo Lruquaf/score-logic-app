@@ -123,3 +123,19 @@ test('corrupt pending authentication and refresh records stay local and are neve
     assert.ok(await saved.get('session'))
   }
 })
+
+test('a device clock one hour ahead does not refresh before every call', async () => {
+  const realNow = Date.now.bind(Date)
+  const saved = vault()
+  let refreshes = 0
+  const serverEnvelope = <T>(data: T) => ({ ...envelope(data), meta: { ...envelope(data).meta, serverTime: new Date(realNow()).toISOString() } })
+  const client = new SessionClient(origin, saved, random(), nativeSessionDataSchema, async url => {
+    if (url.endsWith('/auth/refresh')) refreshes++
+    const issued = identity(); issued.session.accessTokenExpiresAt = new Date(realNow() + 600_000).toISOString()
+    return json(serverEnvelope(url.endsWith('/auth/guest') || url.endsWith('/auth/refresh') ? issued : { ok: true }))
+  })
+  Date.now = () => realNow() + 3600_000
+  try { for (let index = 0; index < 5; index++) await client.call('/health') }
+  finally { Date.now = realNow }
+  assert.ok(refreshes <= 1, `expected at most one refresh, got ${refreshes}`)
+})
