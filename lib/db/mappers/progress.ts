@@ -23,17 +23,18 @@ type FullUserPuzzleProgressRecord = Prisma.UserPuzzleProgressGetPayload<{
     currentAttempt: { select: typeof puzzleAttemptSummarySelect }
     firstAttempt: { select: typeof puzzleAttemptSummarySelect }
     bestAttempt: { select: typeof puzzleAttemptSummarySelect }
+    bestStars: true
   }
 }>
 
 export type UserPuzzleProgressRecord = Omit<
   FullUserPuzzleProgressRecord,
-  'currentAttempt' | 'firstAttempt' | 'bestAttempt' | 'revision'
+  'currentAttempt' | 'firstAttempt' | 'bestAttempt' | 'revision' | 'bestStars'
 > &
   Partial<
     Pick<
       FullUserPuzzleProgressRecord,
-      'currentAttempt' | 'firstAttempt' | 'bestAttempt' | 'revision'
+      'currentAttempt' | 'firstAttempt' | 'bestAttempt' | 'revision' | 'bestStars'
     >
   >
 
@@ -95,7 +96,8 @@ export function mapUserPuzzleProgressRecord(
       : null,
     bestAttempt: record.bestAttempt
       ? mapPuzzleAttemptSummary(record.bestAttempt)
-      : null
+      : null,
+    bestStars: record.bestStars
   }
 
   return puzzleProgressEnvelopeSchema.parse(envelope)

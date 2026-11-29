@@ -88,6 +88,7 @@ const attemptRecord = {
   hintTypes: [],
   answerRevealedAt: null,
   submissionCount: 0,
+  stars: null,
   currentState: sampleProgressEnvelope.currentState as never
 }
 

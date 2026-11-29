@@ -18,7 +18,8 @@ export const puzzleAttemptSummarySelect = {
   hintsUsed: true,
   hintTypes: true,
   answerRevealedAt: true,
-  submissionCount: true
+  submissionCount: true,
+  stars: true
 } satisfies Prisma.PuzzleAttemptSelect
 
 type AttemptSummaryRecord = Prisma.PuzzleAttemptGetPayload<{
@@ -59,6 +60,8 @@ export function mapPuzzleAttemptSummary(
     hintTypes: mapHintTypes(record.hintTypes),
     answerRevealedAt: record.answerRevealedAt?.toISOString() ?? null,
     submissionCount: record.submissionCount,
+    // stars-v1 result; contract 1.4 field, stripped for older clients (lib/api/v1.ts).
+    stars: record.stars,
     // Present only for ACTIVE timing. The v1 layer strips them again for clients
     // that do not declare contract 1.3 (lib/api/v1.ts), because installed apps
     // parse attempts strictly.

@@ -39,6 +39,7 @@ import {
   RATE_LIMIT_RULES
 } from '@/lib/security/rate-limit'
 import { buildProgressState } from '@/lib/utils/progress-state'
+import { starsFor } from '@/lib/puzzles/stars'
 import {
   idempotencyKeySchema,
   puzzleIdSchema,
@@ -187,9 +188,14 @@ async function handle(
       })
 
       const nextSubmissionCount = attempt.submissionCount + 1
+      // stars-v1, stored once at solve time. The published effective score never changes after release.
+      const stars = isCorrect
+        ? starsFor({ elapsedTimeSec, hintsUsed: attempt.hintsUsed, effectiveDifficultyScore: puzzle.effectiveDifficultyScore ?? 0 })
+        : null
       await tx.puzzleAttempt.update({
         where: { id: attempt.id },
         data: {
+          ...(stars !== null ? { stars } : {}),
           status: isCorrect ? AttemptStatus.SOLVED : AttemptStatus.ACTIVE,
           completedAt: isCorrect ? now : null,
           ...timing,
@@ -289,6 +295,8 @@ async function handle(
             currentProgress?.firstAttempt?.id ??
             (isFirstCompletion ? attempt.id : undefined),
           bestAttemptId,
+          // Never decreases: a replay with fewer stars keeps the earlier best.
+          bestStars: Math.max(currentProgress?.bestStars ?? 0, stars ?? 0),
           currentState
         },
         tx

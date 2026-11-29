@@ -24,7 +24,8 @@ export const userPuzzleProgressSelect = {
   currentState: true,
   currentAttempt: { select: puzzleAttemptSummarySelect },
   firstAttempt: { select: puzzleAttemptSummarySelect },
-  bestAttempt: { select: puzzleAttemptSummarySelect }
+  bestAttempt: { select: puzzleAttemptSummarySelect },
+  bestStars: true
 } satisfies Prisma.UserPuzzleProgressSelect
 
 type ProgressReader = Pick<PrismaClient, 'userPuzzleProgress'>
@@ -75,6 +76,8 @@ export interface UpsertPuzzleProgressInput {
   currentAttemptId?: string | null
   firstAttemptId?: string | null
   bestAttemptId?: string | null
+  /** Callers pass max(previous, new); the column never decreases. */
+  bestStars?: number
 }
 
 export async function upsertPuzzleProgress(
@@ -101,7 +104,8 @@ export async function upsertPuzzleProgress(
       ,
       currentAttemptId: input.currentAttemptId,
       firstAttemptId: input.firstAttemptId,
-      bestAttemptId: input.bestAttemptId
+      bestAttemptId: input.bestAttemptId,
+      bestStars: input.bestStars
     },
     create: {
       userId: input.userId,
@@ -118,7 +122,8 @@ export async function upsertPuzzleProgress(
       ,
       currentAttemptId: input.currentAttemptId ?? null,
       firstAttemptId: input.firstAttemptId ?? null,
-      bestAttemptId: input.bestAttemptId ?? null
+      bestAttemptId: input.bestAttemptId ?? null,
+      bestStars: input.bestStars ?? 0
     },
     select: userPuzzleProgressSelect
   })

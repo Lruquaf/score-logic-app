@@ -15,7 +15,7 @@ const base = {
   id: '00000000-0000-4000-8000-000000000001', kind: 'STANDARD' as const, status: 'ACTIVE' as const,
   startedAt: ago(3600), completedAt: null, lastEventAt: ago(3600),
   elapsedTimeSec: 0, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: 0,
-  timingMode: 'WALL' as const, activeSince: null as Date | null
+  timingMode: 'WALL' as const, activeSince: null as Date | null, stars: null as number | null
 }
 const active = (elapsedTimeSec: number, activeSince: Date | null, lastEventAt: Date) => ({
   ...base, timingMode: 'ACTIVE' as const, elapsedTimeSec, activeSince, lastEventAt
