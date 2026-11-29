@@ -179,6 +179,13 @@ describe('native authentication with PostgreSQL transactions', () => {
     await expect(authenticateNative(input, db)).rejects.toMatchObject({ status: 409, details: { reason: 'AUTH_COMMAND_DELETED' } })
   })
 
+  it('locks native login for an account after ten failed attempts, even with the right password', async () => {
+    const target = await account()
+    const login = (attempt: string) => authenticateNative({ commandId: randomUUID(), mode: 'login', email: target.user.email!, password: attempt }, db)
+    for (let index = 0; index < 10; index++) await expect(login('wrong-password-for-account')).rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' })
+    await expect(login(password)).rejects.toMatchObject({ status: 429, code: 'RATE_LIMITED' })
+  })
+
   it('requires the guest barrier and rejects server-pending commands without partially merging', async () => {
     const source = await guest()
     const target = await account()

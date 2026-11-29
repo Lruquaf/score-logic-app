@@ -11,6 +11,7 @@ import { captureServerError } from '@/lib/observability/server'
 import {
   applyRateLimitHeaders,
   enforceRateLimit,
+  getAuthClientIdentifier,
   RATE_LIMIT_RULES
 } from '@/lib/security/rate-limit'
 
@@ -19,7 +20,8 @@ export const runtime = 'nodejs'
 export async function POST(request: NextRequest) {
   try {
     const rateLimit = await enforceRateLimit(request, {
-      rule: RATE_LIMIT_RULES.auth
+      rule: RATE_LIMIT_RULES.auth,
+      key: getAuthClientIdentifier(request)
     })
     if (rateLimit.response) return rateLimit.response
 

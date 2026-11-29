@@ -7,6 +7,7 @@ import { getAnonymousCookieValue, mergeAnonymousProgress } from '@/lib/auth/anon
 import { getAuthSecret } from '@/lib/auth/env'
 import { normalizeEmail, verifyPassword } from '@/lib/auth/password'
 import { prisma } from '@/lib/db/prisma'
+import { isLoginLocked, RateLimitBackendUnavailableError, recordLoginFailure } from '@/lib/security/rate-limit'
 
 export function buildAuthConfig(request?: NextRequest): NextAuthConfig {
   const providers: NonNullable<NextAuthConfig['providers']> = [
@@ -23,6 +24,13 @@ export function buildAuthConfig(request?: NextRequest): NextAuthConfig {
           return null
         }
 
+        try {
+          if (await isLoginLocked(email)) return null
+        } catch (error) {
+          if (error instanceof RateLimitBackendUnavailableError) return null
+          throw error
+        }
+
         const user = await prisma.user.findUnique({
           where: { email },
           select: {
@@ -35,6 +43,7 @@ export function buildAuthConfig(request?: NextRequest): NextAuthConfig {
         })
 
         if (!user || !(await verifyPassword(password, user.passwordHash))) {
+          await recordLoginFailure(email).catch(() => undefined)
           return null
         }
 

@@ -14,6 +14,7 @@ import {
 import { prisma } from '@/lib/db/prisma'
 import { acquireUserIdentityLocks } from '@/lib/db/queries/identity'
 import { checkUsernameFormat } from '@/lib/auth/username'
+import { isLoginLocked, recordLoginFailure } from '@/lib/security/rate-limit'
 
 export const usernameTaken = () => new NativeAuthError(409, 'USERNAME_TAKEN', 'This username is taken.', { reason: 'TAKEN' })
 
@@ -170,6 +171,9 @@ export async function authenticateNative(input: {
   }
   const claim = input.mode === 'register' && input.username !== undefined ? checkUsernameFormat(input.username) : null
   if (claim && !claim.ok) throw new NativeAuthError(400, 'BAD_REQUEST', 'Choose a different username.', { reason: claim.reason })
+  if (input.mode === 'login' && await isLoginLocked(parsed.email)) {
+    throw new NativeAuthError(429, 'RATE_LIMITED', 'Too many failed sign-in attempts. Try again later.')
+  }
   const scope = accountScope(parsed.email)
   const requestHash = authRequestHash({ mode: input.mode, email: parsed.email, password: parsed.password,
     guest: input.guestRefreshToken ? credentialHash(input.guestRefreshToken) : null,
@@ -220,12 +224,13 @@ export async function authenticateNative(input: {
     const result: NativeAuthResult = { ...await issue(tx, { id: account.id, email: account.email, isAnonymous: false, username: account.username }, { now }), ...(merge ? { merge } : {}) }
     await storeReceipt(tx, { scope, commandId: input.commandId, requestHash, result, now })
     return result
-  }, transactionOptions).catch((error: unknown) => {
+  }, transactionOptions).catch(async (error: unknown) => {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       // A concurrent sign-up won the same unique value: the username key or the email.
       if (String(error.meta?.target ?? '').includes('usernameKey')) throw usernameTaken()
       throw new NativeAuthError(409, 'EMAIL_IN_USE', 'An account with this email already exists.')
     }
+    if (input.mode === 'login' && error instanceof NativeAuthError && error.code === 'INVALID_CREDENTIALS') await recordLoginFailure(parsed.email).catch(() => undefined)
     throw error
   })
 }

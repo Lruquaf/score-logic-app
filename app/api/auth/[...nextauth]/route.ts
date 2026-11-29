@@ -4,6 +4,7 @@ import { GET as authGet, POST as authPost } from '@/auth'
 import {
   applyRateLimitHeaders,
   enforceRateLimit,
+  getAuthClientIdentifier,
   RATE_LIMIT_RULES
 } from '@/lib/security/rate-limit'
 
@@ -13,7 +14,8 @@ export const GET = authGet
 
 export async function POST(request: NextRequest) {
   const rateLimit = await enforceRateLimit(request, {
-    rule: RATE_LIMIT_RULES.auth
+    rule: RATE_LIMIT_RULES.auth,
+    key: getAuthClientIdentifier(request)
   })
   if (rateLimit.response) return rateLimit.response
 
