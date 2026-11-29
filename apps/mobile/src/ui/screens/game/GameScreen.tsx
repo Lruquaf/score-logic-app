@@ -14,7 +14,6 @@ import { ConflictSheet } from '../states/ConflictSheet.tsx'
 import { checkToast } from './checkCopy.ts'
 import { AnalysisStatus } from './AnalysisStatus.tsx'
 import { AnalysisTable } from './AnalysisTable.tsx'
-import { WithNextLevel } from '../solved/NextLevel.tsx'
 import { Dock } from './Dock.tsx'
 import { FixtureRow } from './FixtureRow.tsx'
 import { RevealedPanel } from './RevealedPanel.tsx'
@@ -57,7 +56,7 @@ export function GameScreen(props: Props) {
   return <GameBoard key={`${draft.owner}:${puzzle.id}`} {...props} puzzle={puzzle} draft={draft} />
 }
 
-function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }: Props & { puzzle: Puzzle; draft: Draft }) {
+function GameBoard({ services, onSolved, onBack, puzzle, draft }: Props & { puzzle: Puzzle; draft: Draft }) {
   const { controller, lifecycle } = services
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot)
   const toast = useToast()
@@ -177,7 +176,7 @@ function GameBoard({ services, onSolved, onBack, onNext, onHome, puzzle, draft }
   // A confirmed Reveal ends the attempt without a solve: the board stays, read-only, under a panel instead of the dock.
   const revealed = finished && (progress?.currentAttempt ? progress.currentAttempt.status === 'REVEALED' : Boolean(progress?.answerRevealed))
   const dock = revealed
-    ? <WithNextLevel services={services} puzzle={puzzle}>{next => <RevealedPanel onNext={next ? () => onNext(next) : undefined} onHome={onHome} />}</WithNextLevel>
+    ? <RevealedPanel restarting={state.pending && state.pendingType === 'attempt'} blocked={reason} onRestart={() => { void run('replay') }} />
     : <Dock inputEnabled={active !== null && !editBlocked} officialBlock={playReason} checking={state.busy === 'submit'} notes={notes} legacyNote={legacyNote} onToggleNotes={toggleNotes} onErase={erase} onClearNote={clearNote} onDigit={write} onClear={clear}
     onHint={() => open('hint')} onCheck={check} hintRef={hintRef} />
   const given = puzzle.initialRevealedMatches.length * 2

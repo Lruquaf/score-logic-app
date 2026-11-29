@@ -77,7 +77,7 @@ function Board({ services, target, replay, routeKey, onSolved, onBack, onNext, o
 }
 
 /** Solved normally opens right after Check, with the board in the controller. From Home (a solved daily) it loads the puzzle first. */
-function SolvedRoute({ services, puzzleId, onNext, onHome }: { services: Services; puzzleId: string; onNext: (target: string) => void; onHome: () => void }) {
+function SolvedRoute({ services, puzzleId, onNext, onRestart, onHome }: { services: Services; puzzleId: string; onNext: (target: string) => void; onRestart: (puzzleId: string) => void; onHome: () => void }) {
   const state = useSyncExternalStore(services.controller.subscribe, services.controller.getSnapshot)
   const present = state.data?.data.puzzle.id === puzzleId
   const requested = useRef(false)
@@ -87,7 +87,7 @@ function SolvedRoute({ services, puzzleId, onNext, onHome }: { services: Service
     void services.controller.load(puzzleId)
   }, [services, puzzleId, present])
   if (!present && (state.loading || !requested.current)) return <FullScreenState icon="timer" title="Opening your result" pendingLabel="Loading your result" actions={[]} />
-  return <SolvedScreen services={services} puzzleId={puzzleId} onNext={onNext} onHome={onHome} />
+  return <SolvedScreen services={services} puzzleId={puzzleId} onNext={onNext} onRestart={onRestart} onHome={onHome} />
 }
 
 export function AppRoot({ services }: { services: Services }) {
@@ -147,8 +147,8 @@ export function AppRoot({ services }: { services: Services }) {
     navigation.reset({ index: route.name === 'Home' ? 0 : 1, routes: route.name === 'Home' ? [{ name: 'Home' }] : [{ name: 'Home' }, route] })
   }
   /** Opens the next level in place of the last `drop` routes (the finished Game, and Solved when it is on top), so Back never walks through finished boards. */
-  const openNext = (drop: number) => (target: string) => {
-    navigation.dispatch(state => CommonActions.reset({ index: state.routes.length - drop, routes: [...state.routes.slice(0, -drop).map(({ name, params }) => ({ name, params })), { name: 'Game', params: { target } }] }))
+  const openNext = (drop: number, replay = false) => (target: string) => {
+    navigation.dispatch(state => CommonActions.reset({ index: state.routes.length - drop, routes: [...state.routes.slice(0, -drop).map(({ name, params }) => ({ name, params })), { name: 'Game', params: replay ? { target, replay: true } : { target } }] }))
   }
   const goHome = () => { navigation.reset({ index: 0, routes: [{ name: 'Home' }] }) }
   function resumeIntent() {
@@ -181,7 +181,7 @@ export function AppRoot({ services }: { services: Services }) {
             <Stack.Screen name="Home">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Home'>) => <HomeScreen services={services} onStats={() => stack.navigate('Stats')} onAccount={() => stack.navigate('Account')} onGame={target => stack.navigate('Game', { target })} onPack={pack => stack.navigate('Pack', { pack })} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} />}</Stack.Screen>
             <Stack.Screen name="Pack">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Pack'>) => <PackScreen services={services} pack={route.params.pack} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onGame={(target, replay) => stack.navigate('Game', replay ? { target, replay: true } : { target })} />}</Stack.Screen>
             <Stack.Screen name="Game">{({ route, navigation: stack }: NativeStackScreenProps<RootParams, 'Game'>) => <Board services={services} target={route.params.target} replay={route.params.replay} routeKey={route.key} onSolved={puzzleId => stack.navigate('Solved', { puzzleId })} onBack={() => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }} onNext={openNext(1)} onHome={goHome} />}</Stack.Screen>
-            <Stack.Screen name="Solved">{({ route }: NativeStackScreenProps<RootParams, 'Solved'>) => <SolvedRoute services={services} puzzleId={route.params.puzzleId} onNext={openNext(2)} onHome={goHome} />}</Stack.Screen>
+            <Stack.Screen name="Solved">{({ route }: NativeStackScreenProps<RootParams, 'Solved'>) => <SolvedRoute services={services} puzzleId={route.params.puzzleId} onNext={openNext(2)} onRestart={openNext(2, true)} onHome={goHome} />}</Stack.Screen>
             <Stack.Screen name="Stats">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Stats'>) => <StatsScreen services={services} onBack={back(stack)} onGame={target => stack.navigate('Game', { target })} />}</Stack.Screen>
             <Stack.Screen name="Account">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Account'>) => <AccountScreen services={services} onBack={back(stack)} onLogin={() => stack.navigate('Login')} onRegister={() => stack.navigate('Register')} onDelete={() => stack.navigate('Delete')} onInfo={kind => stack.navigate(kind === 'help' ? 'Help' : kind === 'privacy' ? 'Privacy' : 'Support')} />}</Stack.Screen>
             <Stack.Screen name="Login">{({ navigation: stack }: NativeStackScreenProps<RootParams, 'Login'>) => <AuthScreen services={services} kind="login" onBack={back(stack)} onSwitch={() => stack.replace('Register')} onGuest={continueGuest} onPrivacy={() => stack.navigate('Privacy')} />}</Stack.Screen>

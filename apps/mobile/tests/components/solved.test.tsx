@@ -87,6 +87,10 @@ async function play(options: Options = {}) {
         attempt.status = 'REVEALED'; canonical.answerRevealed = state.answerRevealed = true
         puzzle.matches.forEach((match, index) => { state.inputs[match.id] = { home: exampleScores[index][0], away: exampleScores[index][1] } })
       }
+      if (body.type === 'attempt' && body.payload.forceNew) {
+        canonical.currentAttempt = { ...attempt, id: '55555555-5555-4555-8555-555555555555', kind: 'REPLAY', status: 'ACTIVE', elapsedTimeSec: 0, hintsUsed: 0, completedAt: null }
+        canonical.currentState = { ...state, inputs: progress(puzzle).currentState!.inputs, revealedCells: [], hintsUsed: 0, answerRevealed: false }
+      }
       return json(envelope({ commandId: body.commandId, revision: canonical.revision, result: { progress: clone(canonical), ...result } }))
     }
     return json(envelope({ puzzle, progress: canonical }))
@@ -146,14 +150,15 @@ test('PERFECT needs zero hints and no reveal; NEW BEST needs the current attempt
   expect(isNewBest({ ...solved, bestAttempt: null })).toBe(false)
 })
 
-test('a daily solve shows "Back home" and no "Next level", with one success haptic and the tick', async () => {
+test('a daily solve shows "Restart" and no "Next level", with one success haptic and the tick', async () => {
   const h = await play()
   try {
     const solved = within(await h.solve())
     expect(solved.getByText('Solved!')).toBeOnTheScreen()
     expect(solved.getByLabelText('Time 02:05')).toBeOnTheScreen()
     expect(screen.getByTestId('solved-tick', { includeHiddenElements: true })).toBeOnTheScreen()
-    expect(screen.getByRole('button', { name: 'Back home' })).toBeOnTheScreen()
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeOnTheScreen()
+    expect(screen.queryByText('Back home')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Next level' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Share' })).toBeOnTheScreen()
     expect(h.success()).toBe(1)
@@ -209,7 +214,7 @@ test('Next level crosses a pack boundary but never bypasses a locked neighbour',
     await locked.solve()
     await locked.catalogLoaded()
     expect(screen.queryByRole('button', { name: 'Next level' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Back home' })).toBeOnTheScreen()
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeOnTheScreen()
   } finally { await locked.close() }
 })
 
@@ -274,7 +279,8 @@ test('after Reveal the board stays read-only with answer cells and the revealed 
     expect(screen.queryByTestId('game-dock')).toBeNull()
     expect(screen.queryByText('PERFECT')).toBeNull()
     expect(within(screen.getByTestId('revealed-panel')).getByText('Answer revealed · not counted as solved')).toBeOnTheScreen()
-    expect(screen.getByRole('button', { name: 'Back home' })).toBeOnTheScreen()
+    expect(within(screen.getByTestId('revealed-panel')).getByRole('button', { name: 'Restart' })).toBeOnTheScreen()
+    expect(within(screen.getByTestId('revealed-panel')).queryByRole('button', { name: 'Back home' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Next level' })).toBeNull()
     const cell = screen.getByRole('button', { name: 'Northbank home score against Rovers, 1, answer' })
     expect(cell).toBeDisabled()
@@ -283,25 +289,47 @@ test('after Reveal the board stays read-only with answer cells and the revealed 
     expect(screen.queryByRole('button', { name: /needs another look|, entered$/ })).toBeNull()
     expect(h.success()).toBe(0)
     expect(Haptics.impactAsync).toHaveBeenCalledWith(Haptics.ImpactFeedbackStyle.Medium)
-    await userEvent.press(screen.getByRole('button', { name: 'Back home' }))
-    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen()
   } finally { await h.close() }
 })
 
-test('a revealed campaign board offers "Next level" only when the next one is open', async () => {
-  const open = await play({ level: 4, nextUnlocked: true })
+test('a revealed board offers only "Restart", even when the next level is open', async () => {
+  const h = await play({ level: 4, nextUnlocked: true })
   try {
-    await open.reveal()
-    await userEvent.press(await screen.findByRole('button', { name: 'Next level' }))
-    expect(await screen.findByText('Beginner · Level 6')).toBeOnTheScreen()
-  } finally { await open.close() }
-  const locked = await play({ level: 4, nextUnlocked: false })
-  try {
-    await locked.reveal()
-    await locked.catalogLoaded()
+    await h.reveal()
+    await h.catalogLoaded()
     expect(screen.queryByRole('button', { name: 'Next level' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Back home' })).toBeOnTheScreen()
-  } finally { await locked.close() }
+    await userEvent.press(within(screen.getByTestId('revealed-panel')).getByRole('button', { name: 'Restart' }))
+    await waitFor(() => expect(h.server.commands.filter(type => type === 'reveal' || type === 'attempt')).toEqual(['reveal', 'attempt']))
+    await waitFor(() => expect(screen.queryByTestId('revealed-panel')).toBeNull())
+    expect(screen.getByTestId('game-dock')).toBeOnTheScreen()
+    expect(h.services.controller.getSnapshot().data!.data.progress!.currentAttempt).toMatchObject({ kind: 'REPLAY', status: 'ACTIVE' })
+  } finally { await h.close() }
+})
+
+test('a solved campaign level shows "Next level" and "Restart" side by side; Restart starts a fresh attempt on the same board', async () => {
+  const h = await play({ level: 0, nextUnlocked: true })
+  try {
+    await h.solve()
+    const next = await screen.findByRole('button', { name: 'Next level' })
+    const row = within(screen.getByTestId('solved-primary-actions'))
+    expect(row.getByRole('button', { name: 'Restart' })).toBeOnTheScreen()
+    expect(row.getByRole('button', { name: 'Next level' })).toBe(next)
+    await userEvent.press(screen.getByRole('button', { name: 'Restart' }))
+    expect(await screen.findByTestId('game-dock')).toBeOnTheScreen()
+    expect(screen.queryByTestId('solved-screen')).toBeNull()
+    expect(screen.getByText('Beginner · Level 1')).toBeOnTheScreen()
+    await waitFor(() => expect(h.server.commands.filter(type => type === 'attempt')).toHaveLength(1))
+    expect(h.services.controller.getSnapshot().data!.data.progress!.currentAttempt).toMatchObject({ kind: 'REPLAY', status: 'ACTIVE' })
+  } finally { await h.close() }
+})
+
+test('the solved screen keeps a way home in its top bar', async () => {
+  const h = await play()
+  try {
+    await h.solve()
+    await userEvent.press(screen.getByRole('button', { name: 'Close and go home' }))
+    expect(await screen.findByTestId('home-screen')).toBeOnTheScreen()
+  } finally { await h.close() }
 })
 
 test('closing the Reveal confirmation after More returns screen reader focus to the More button', async () => {

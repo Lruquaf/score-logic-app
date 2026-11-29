@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { findNodeHandle, Platform, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native'
+import { findNodeHandle, Platform, ScrollView, Share, StyleSheet, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Button, Txt, haptic } from '../../kit/index.ts'
+import { Button, IconButton, Txt, haptic } from '../../kit/index.ts'
 import { formatDuration, shareInvitation } from '../../../core/puzzle.ts'
 import type { Draft, Progress, Puzzle } from '../../../core/types.ts'
 import type { Services } from '../../services.ts'
 import { color, gradient, radius, space } from '../../theme/tokens.ts'
-import { focusRingStyle, useFocusRing } from '../../kit/focusRing.ts'
 import { FullScreenState } from '../states/FullScreenState.tsx'
 import { gameTitle } from '../game/GameScreen.tsx'
 import { AttemptSummary, isNewBest, isPerfect } from './AttemptSummary.tsx'
@@ -16,7 +15,7 @@ import { WithNextLevel } from './NextLevel.tsx'
 import { TickRing } from './TickRing.tsx'
 import { useTopInset } from '../../topInset.tsx'
 
-type Props = { services: Services; puzzleId: string; onNext: (target: string) => void; onHome: () => void }
+type Props = { services: Services; puzzleId: string; onNext: (target: string) => void; onRestart: (puzzleId: string) => void; onHome: () => void }
 
 /** The one celebration (spec 8.5). Reads the board the player just solved from the controller; anything else offers the way home. */
 export function SolvedScreen(props: Props) {
@@ -29,9 +28,8 @@ export function SolvedScreen(props: Props) {
   return <Result {...props} puzzle={puzzle} progress={progress} draft={draft} />
 }
 
-function Result({ services, onNext, onHome, puzzle, progress, draft }: Props & { puzzle: Puzzle; progress: Progress; draft: Draft }) {
+function Result({ services, onNext, onRestart, onHome, puzzle, progress, draft }: Props & { puzzle: Puzzle; progress: Progress; draft: Draft }) {
   const insets = useSafeAreaInsets(), topInset = useTopInset()
-  const homeRing = useFocusRing()
   const attempt = progress.currentAttempt!
   // One success haptic when the screen first shows, alongside the tick (spec 9).
   useEffect(() => { haptic('success') }, [])
@@ -67,6 +65,7 @@ function Result({ services, onNext, onHome, puzzle, progress, draft }: Props & {
   return (
     <ScrollView testID="solved-screen" style={styles.screen} contentContainerStyle={[styles.content, { paddingTop: topInset + space(4), paddingBottom: Math.max(insets.bottom, space(4)) }]}>
       <View style={styles.column}>
+        <View style={styles.bar}><IconButton icon="close" label="Close and go home" onPress={onHome} /></View>
         <View style={[styles.win, bg]}>
           <Confetti />
           <TickRing />
@@ -88,16 +87,16 @@ function Result({ services, onNext, onHome, puzzle, progress, draft }: Props & {
         <WithNextLevel services={services} puzzle={puzzle}>
           {next => (
             <View style={styles.actions}>
-              {next ? <Button title="Next level" variant="primary" onPress={() => onNext(next)} /> : null}
+              <View testID="solved-primary-actions" style={styles.pair}>
+                <View style={styles.half}><Button title="Restart" icon="restart" variant={next ? 'light' : 'primary'} onPress={() => onRestart(puzzle.id)} /></View>
+                {next ? <View style={styles.half}><Button title="Next level" variant="primary" onPress={() => onNext(next)} /></View> : null}
+              </View>
               <View style={styles.pair}>
                 <View ref={shareAnchor} collapsable={false} style={styles.half}>
-                  <Button title={sharing ? 'Opening sharing…' : 'Share'} variant={next ? 'light' : 'primary'} disabled={sharing} onPress={() => { void share() }} />
+                  <Button title={sharing ? 'Opening sharing…' : 'Share'} variant="light" disabled={sharing} onPress={() => { void share() }} />
                 </View>
                 <View style={styles.half}><Button title="Copy invitation" variant="light" onPress={() => { void copy() }} /></View>
               </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Back home" onPress={onHome} onFocus={homeRing.onFocus} onBlur={homeRing.onBlur} hitSlop={8} style={[styles.link, homeRing.visible && focusRingStyle(radius.key)]}>
-                <Txt variant="cardTitle" color={color.forest}>Back home</Txt>
-              </Pressable>
             </View>
           )}
         </WithNextLevel>
@@ -137,5 +136,5 @@ const styles = StyleSheet.create({
   actions: { gap: space(2) },
   pair: { flexDirection: 'row', gap: space(2) },
   half: { flex: 1 },
-  link: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', justifyContent: 'flex-end', marginBottom: -space(1) },
 })
