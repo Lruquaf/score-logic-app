@@ -322,6 +322,19 @@ observed      = round(12
 - Replay daha iyi bir süre veya yardım sonucu üretirse best attempt güncellenebilir.
 - Replay `uniquePuzzlesSolved` değerini artırmaz.
 
+### Yıldızlar
+
+- Çözülen (`SOLVED`) her attempt sunucuda `stars-v1` kuralıyla 1–3 yıldız alır:
+  - `par = 90 sn + effectiveDifficultyScore × 6 sn`.
+  - 3 yıldız: hint yok ve resmi süre ≤ par.
+  - 2 yıldız: en çok 2 hint ve resmi süre ≤ 2 × par.
+  - 1 yıldız: diğer bütün çözümler.
+- Answer reveal, terk edilen veya süren attempt yıldız almaz (`stars = null`).
+- Yıldız çözüm anında hesaplanıp attempt'e yazılır ve sonradan yeniden hesaplanmaz. Kural değişirse yeni bir sürüm (`stars-v2`) tanımlanır; eski sonuçlar değişmez.
+- `bestStars`, oyuncunun o puzzle'daki çözülmüş attempt'lerinin en yüksek yıldızıdır; hiç azalmaz. Replay daha az yıldızla biterse eski değer kalır. En iyi attempt (süre, sonra hint) seçimi bundan bağımsızdır.
+- Anonim hesap birleşmesinde `bestStars`, birleşen çözülmüş attempt'lerin en yüksek yıldızıdır.
+- İstemci yıldızı hesaplamaz; yalnız sunucudan gelen değeri gösterir.
+
 ## 4. Attempt ve İstatistikler
 
 - Oyun süresinde 120 dakika sınırı yoktur. Check, Reveal, kayıt ve response şemaları

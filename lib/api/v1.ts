@@ -27,35 +27,48 @@ export function apiMeta(now = new Date()) {
   }
   return { apiVersion: '1' as const, serverTime: now.toISOString(), businessDate, timeZone, nextDailyAt: nextDateCache.next }
 }
-// Client contract capability. Installed apps (contract 1.2) parse attempt
-// summaries strictly, so fields added in 1.3 are removed from every v1 response
-// unless the request declares `X-ScoreLogic-Contract: 1.3` or newer. Stored
-// command receipts keep the full shape; stripping happens when serializing.
+// Client contract capability. Installed apps parse attempt summaries and progress strictly, so every field
+// added after their contract is removed from v1 responses unless the request declares
+// `X-ScoreLogic-Contract` at or above the version that introduced it:
+//   1.3: attempt `timingMode`, `activeSince` (server-measured active play time)
+//   1.4: attempt `stars`, progress / progress item `bestStars` (stars-v1)
+// Stored command receipts keep the full shape; stripping happens when serializing.
 export const CONTRACT_HEADER = 'x-scorelogic-contract'
 export const ACTIVE_TIMING_CONTRACT = '1.3'
-const contractScope = new AsyncLocalStorage<{ activeTiming: boolean }>()
-export function supportsActiveTiming(request: Request) {
+export const STARS_CONTRACT = '1.4'
+const contractScope = new AsyncLocalStorage<{ minor: number }>()
+/** Declared contract minor for major 1; a missing or malformed header counts as 1.2, a later major as newest. */
+export function clientContractMinor(request: Request): number {
   const match = /^(\d+)\.(\d+)(?:\.\d+)?$/.exec(request.headers.get(CONTRACT_HEADER)?.trim() ?? '')
-  if (!match) return false
+  if (!match) return 2
   const major = Number(match[1]), minor = Number(match[2])
-  return major > 1 || major === 1 && minor >= 3
+  return major > 1 ? Infinity : major === 1 ? minor : 2
+}
+export function supportsActiveTiming(request: Request) {
+  return clientContractMinor(request) >= 3
 }
 export function withClientContract<T>(request: Request, operation: () => T): T {
-  return contractScope.run({ activeTiming: supportsActiveTiming(request) }, operation)
+  return contractScope.run({ minor: clientContractMinor(request) }, operation)
 }
 function isAttemptSummary(value: Record<string, unknown>) {
   return typeof value.id === 'string' && 'submissionCount' in value && 'kind' in value && 'status' in value
 }
-/** Removes 1.3 attempt timing fields anywhere in a v1 payload for 1.2 clients. */
+/** A progress envelope or a user progress item: both carry `puzzleId` and `status`. */
+function isProgressRecord(value: Record<string, unknown>) {
+  return typeof value.puzzleId === 'string' && 'status' in value
+}
+/** Removes fields newer than the client's declared contract anywhere in a v1 payload. */
 export function shapeForClientContract<T>(value: T): T {
-  if (contractScope.getStore()?.activeTiming) return value
+  const minor = contractScope.getStore()?.minor ?? 2
+  if (minor >= 4) return value
   const strip = (item: unknown): unknown => {
     if (Array.isArray(item)) return item.map(strip)
     if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype) return item
     const record = item as Record<string, unknown>
-    const attempt = isAttemptSummary(record)
+    const attempt = isAttemptSummary(record), progress = isProgressRecord(record)
     return Object.fromEntries(Object.entries(record)
-      .filter(([key]) => !(attempt && (key === 'timingMode' || key === 'activeSince')))
+      .filter(([key]) => !(attempt && minor < 3 && (key === 'timingMode' || key === 'activeSince')))
+      .filter(([key]) => !(attempt && key === 'stars') && !(progress && key === 'bestStars'))
       .map(([key, entry]) => [key, strip(entry)]))
   }
   return strip(value) as T
