@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { commandIdSchema, identifierSchema, isoDateTimeSchema, successEnvelopeSchema } from './common'
 
 export const opaqueTokenSchema = z.string().min(32).max(4_096).regex(/^\S+$/)
+/** Contract 1.4 username format: 3-20 letters, digits or underscore. Uniqueness and blocked names are checked by the server. */
+export const usernameSchema = z.string().trim().regex(/^[A-Za-z0-9_]{3,20}$/, 'Use 3-20 letters, numbers or _.')
 export const installationSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/, 'Expected 32 random bytes encoded as base64url.')
 export const nativeGuestRequestSchema = z.object({
   commandId: commandIdSchema,
