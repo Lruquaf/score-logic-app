@@ -35,6 +35,8 @@ export function HowToScreen({ initialCard = 0, focused = true, onClose, onPracti
   const top = useTopInset(), bottom = useSafeAreaInsets().bottom
   const start = clampCard(initialCard)
   const [index, setIndex] = useState(start)
+  // Cards get the pager's measured height: a horizontal pager does not stretch its pages, and layout B needs the full height.
+  const [pageHeight, setPageHeight] = useState<number | undefined>(undefined)
   const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set([start]))
   const pager = useRef<React.ComponentRef<typeof ScrollView>>(null), shown = useRef(start), goal = useRef<number | null>(null)
   // Screen-reader focus target per card: its title, or the step label on the demo card (which has no title).
@@ -99,11 +101,12 @@ export function HowToScreen({ initialCard = 0, focused = true, onClose, onPracti
         showsHorizontalScrollIndicator={false}
         contentOffset={{ x: start * width, y: 0 }}
         onScroll={onScroll}
+        onLayout={event => { const next = event.nativeEvent.layout.height; setPageHeight(old => old === next ? old : next) }}
         scrollEventThrottle={16}
         style={styles.flex}
       >
         {copy.map((card, page) => (
-          <View key={card.title} testID={`howto-card-${page + 1}`} style={{ width }} importantForAccessibility={page === index ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={page !== index}>
+          <View key={card.title} testID={`howto-card-${page + 1}`} style={{ width, height: pageHeight }} importantForAccessibility={page === index ? 'auto' : 'no-hide-descendants'} accessibilityElementsHidden={page !== index}>
             <ScrollView contentContainerStyle={styles.page}>
               {page === DEMO
                 ? <SolvingDemo active={focused && index === DEMO} reduced={motion.reduced} />
@@ -135,7 +138,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: color.paper },
   flex: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space(4), paddingBottom: space(1) },
-  page: { flexGrow: 1, paddingHorizontal: space(3.5), paddingTop: space(2), paddingBottom: space(4), width: '100%', maxWidth: 480, alignSelf: 'center' },
+  // Layout B: the art panel takes the spare height (ArtPanel flexGrow, capped); whatever is left, and the demo card, is centred.
+  page: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: space(3.5), paddingTop: space(2), paddingBottom: space(4), width: '100%', maxWidth: 480, alignSelf: 'center' },
   body: { paddingHorizontal: space(1.5), paddingTop: space(3.5), gap: space(2) },
   title: { fontSize: 22, lineHeight: 26 },
   text: { fontSize: 15, lineHeight: 22 },

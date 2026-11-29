@@ -6,6 +6,7 @@ import { SolvingDemo, STEP_MS, SOLVED_HOLD_MS } from '../../src/ui/screens/howto
 import { practiceTarget } from '../../src/ui/screens/howto/HowToRoute'
 import { HowToScreen } from '../../src/ui/screens/howto/HowToScreen'
 import { demoSteps } from '../../src/ui/screens/howto/demoScript'
+import { artScale, MAX_ART_SCALE } from '../../src/ui/screens/howto/Illustrations'
 import { tutorialSeen } from '../../src/core/tutorial'
 import { origin } from '../helpers'
 import { openApp } from './support/app-harness'
@@ -298,4 +299,16 @@ test('a screen reader turns autoplay off; manual stepping still works', async ()
   await user.press(screen.getByRole('button', { name: 'Play demo' }))
   await act(async () => { jest.advanceTimersByTime(STEP_MS) })
   expect(caption()).toBe(demoSteps[2].caption)
+})
+
+test('art grows to fill a tall panel, never shrinks, and stops at the cap', () => {
+  const content = { width: 200, height: 160 }
+  // Before either layout arrives the drawing stays at its own size.
+  expect(artScale({ width: 0, height: 0 }, { width: 0, height: 0 })).toBe(1)
+  // Room for 1.2x in height and plenty in width: height decides.
+  expect(artScale({ width: 400, height: 160 * 1.2 + 14 * 2 }, content)).toBeCloseTo(1.2)
+  // Narrow panel: width decides, and a panel smaller than the drawing never scales it down.
+  expect(artScale({ width: 200, height: 600 }, content)).toBe(1)
+  // A very tall tablet panel is capped.
+  expect(artScale({ width: 1000, height: 1000 }, content)).toBe(MAX_ART_SCALE)
 })

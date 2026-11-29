@@ -1,5 +1,5 @@
-import React from 'react'
-import { StyleSheet, View } from 'react-native'
+import React, { useState } from 'react'
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native'
 import Animated from 'react-native-reanimated'
 import Svg, { Line } from 'react-native-svg'
 import { Icon, Txt, gradientBg, type IconName } from '../../kit/index.ts'
@@ -8,9 +8,30 @@ import { cellLooks } from '../game/ScoreCell.tsx'
 import { demoFixtures, demoTable, demoTeams } from './demoScript.ts'
 import { useFirstView, type Motion } from './motion.ts'
 
-/** The illustration panel at the top of cards 1, 2, 3 and 5 (mockup 09 `.art`). It grows with large text. */
+/** How much the drawing may grow when its panel has room to spare; above this it reads as a different design. */
+export const MAX_ART_SCALE = 1.4
+const ART_PADDING = space(3.5)
+
+/** Scale that fits `content` inside `panel` (both outer sizes, panel including its padding), clamped to 1…MAX_ART_SCALE. */
+export function artScale(panel: { width: number; height: number }, content: { width: number; height: number }) {
+  if (content.width <= 0 || content.height <= 0) return 1
+  const room = Math.min((panel.width - ART_PADDING * 2) / content.width, (panel.height - ART_PADDING * 2) / content.height)
+  return Math.min(MAX_ART_SCALE, Math.max(1, room))
+}
+
+/**
+ * The illustration panel at the top of cards 1, 2, 3 and 5 (mockup 09 `.art`). It fills the card's spare height
+ * (layout B) and scales its drawing up to fit, so short cards leave no empty band under the text. Grows with large text.
+ */
 export function ArtPanel({ tone, label, children }: { tone: 'board' | 'light'; label: string; children: React.ReactNode }) {
-  return <View accessible accessibilityRole="image" accessibilityLabel={label} style={[styles.art, tone === 'board' ? gradientBg('board') : styles.light]}>{children}</View>
+  const [panel, setPanel] = useState({ width: 0, height: 0 }), [content, setContent] = useState({ width: 0, height: 0 })
+  const size = (set: typeof setPanel) => (event: LayoutChangeEvent) => { const { width, height } = event.nativeEvent.layout; set(old => old.width === width && old.height === height ? old : { width, height }) }
+  const scale = artScale(panel, content)
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={label} onLayout={size(setPanel)} style={[styles.art, tone === 'board' ? gradientBg('board') : styles.light]}>
+      <View testID="art-content" onLayout={size(setContent)} style={[styles.content, scale !== 1 && { transform: [{ scale }] }]}>{children}</View>
+    </View>
+  )
 }
 
 /** One score box in the game's look: dark given box, or an empty dashed box with "?". 34x38, as in the mockup. */
@@ -126,7 +147,9 @@ export function ToolsArt() {
 }
 
 const styles = StyleSheet.create({
-  art: { minHeight: 250, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', padding: space(3.5), gap: space(3) },
+  // Grows into the card's spare height up to a phone-sized panel; on tablets the page centres the rest.
+  art: { flexGrow: 1, minHeight: 250, maxHeight: 520, borderRadius: 22, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', padding: ART_PADDING },
+  content: { alignItems: 'center', gap: space(3), maxWidth: '100%' },
   light: { backgroundColor: color.activeSoft },
   cell: { width: 34, height: 38, borderRadius: 10, borderWidth: 1.5, borderBottomWidth: 4, alignItems: 'center', justifyContent: 'center' },
   empty: { backgroundColor: color.activeSoft, borderColor: color.boardLabel, borderStyle: 'dashed', borderWidth: 2, borderBottomWidth: 4 },
