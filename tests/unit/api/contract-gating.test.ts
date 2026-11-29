@@ -41,4 +41,11 @@ describe('client contract gating', () => {
     expect(out.progress[0]).not.toHaveProperty('bestStars')
     expect(out.progress[0].puzzleId).toBe('p')
   })
+
+  it('removes the 1.4 username from user objects for older clients only', () => {
+    const user = { id: 'u1', email: 'a@b.test', isAnonymous: false, username: 'Star_Player' }
+    expect((shaped('1.3', { user }) as any).user).not.toHaveProperty('username')
+    expect((shaped(undefined, { user }) as any).user).not.toHaveProperty('username')
+    expect((shaped('1.4', { user }) as any).user.username).toBe('Star_Player')
+  })
 })

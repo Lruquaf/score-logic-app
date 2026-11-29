@@ -53,6 +53,10 @@ describe('usernames (PostgreSQL)', () => {
     expect((await register({ commandId, email, username: `B_${suffix()}` })).status).toBe(409)
     const invalid = await register({ username: 'x' })
     expect(invalid.status).toBe(400)
+    // An installed 1.3 app parses the user strictly: it must never see the username.
+    const old = await register({}, '1.3')
+    expect(old.status).toBe(200)
+    expect(old.body.data.user).not.toHaveProperty('username')
   })
 
   it('checks availability for guests and accounts, and changes names freeing the old one', async () => {

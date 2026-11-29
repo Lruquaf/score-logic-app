@@ -29,7 +29,11 @@ import { POST as submit } from '@/lib/services/puzzle-handlers/submit'
 import { POST as reveal } from '@/lib/services/puzzle-handlers/answer'
 import { pause, resume } from '@/lib/services/puzzle-handlers/timing'
 
-export async function nativeAuthAction(request: NextRequest, action: string) {
+export function nativeAuthAction(request: NextRequest, action: string) {
+  // Shaped for the client's declared contract like every other v1 response (contract 1.4 adds `user.username`).
+  return withClientContract(request, () => runAuthAction(request, action))
+}
+async function runAuthAction(request: NextRequest, action: string) {
   try {
     const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: getAuthClientIdentifier(request) })
     if (limit.response) return await adaptLegacyResponse(limit.response)

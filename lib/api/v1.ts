@@ -31,7 +31,7 @@ export function apiMeta(now = new Date()) {
 // added after their contract is removed from v1 responses unless the request declares
 // `X-ScoreLogic-Contract` at or above the version that introduced it:
 //   1.3: attempt `timingMode`, `activeSince` (server-measured active play time)
-//   1.4: attempt `stars`, progress / progress item `bestStars` (stars-v1)
+//   1.4: attempt `stars`, progress / progress item `bestStars` (stars-v1), native user `username`
 // Stored command receipts keep the full shape; stripping happens when serializing.
 export const CONTRACT_HEADER = 'x-scorelogic-contract'
 export const ACTIVE_TIMING_CONTRACT = '1.3'
@@ -53,6 +53,10 @@ export function withClientContract<T>(request: Request, operation: () => T): T {
 function isAttemptSummary(value: Record<string, unknown>) {
   return typeof value.id === 'string' && 'submissionCount' in value && 'kind' in value && 'status' in value
 }
+/** The native session user: `id`, `email` and `isAnonymous`. */
+function isNativeUser(value: Record<string, unknown>) {
+  return typeof value.id === 'string' && 'email' in value && 'isAnonymous' in value
+}
 /** A progress envelope or a user progress item: both carry `puzzleId` and `status`. */
 function isProgressRecord(value: Record<string, unknown>) {
   return typeof value.puzzleId === 'string' && 'status' in value
@@ -65,10 +69,10 @@ export function shapeForClientContract<T>(value: T): T {
     if (Array.isArray(item)) return item.map(strip)
     if (!item || typeof item !== 'object' || Object.getPrototypeOf(item) !== Object.prototype) return item
     const record = item as Record<string, unknown>
-    const attempt = isAttemptSummary(record), progress = isProgressRecord(record)
+    const attempt = isAttemptSummary(record), progress = isProgressRecord(record), user = isNativeUser(record)
     return Object.fromEntries(Object.entries(record)
       .filter(([key]) => !(attempt && minor < 3 && (key === 'timingMode' || key === 'activeSince')))
-      .filter(([key]) => !(attempt && key === 'stars') && !(progress && key === 'bestStars'))
+      .filter(([key]) => !(attempt && key === 'stars') && !(progress && key === 'bestStars') && !(user && key === 'username'))
       .map(([key, entry]) => [key, strip(entry)]))
   }
   return strip(value) as T
