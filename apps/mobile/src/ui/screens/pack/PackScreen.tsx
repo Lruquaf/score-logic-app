@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { campaignResponseSchema } from '@scorelogic/contracts'
 import { Button, IconButton, ScoreboardStrip, Txt, useToast } from '../../kit/index.ts'
 import { duration } from '../../../core/player.ts'
-import { levelState, packSummary, type CatalogItem, type LevelState } from '../../../core/game-view.ts'
+import { bestStarsFor, levelState, packSummary, type CatalogItem, type LevelState } from '../../../core/game-view.ts'
 import type { CampaignPack } from '../../navigation/RootStack.tsx'
 import type { Services } from '../../services.ts'
 import { color, space } from '../../theme/tokens.ts'
@@ -29,6 +29,7 @@ export function PackScreen({ services, pack, onBack, onGame }: { services: Servi
   const levels = puzzles.filter(item => item.campaignPack === pack).sort((a, b) => a.campaignLevel - b.campaignLevel)
   const summary = packSummary(pack, puzzles, saved)
   const states = new Map<string, LevelState>(levels.map(item => [item.id, levelState(item, saved, summary.next?.id ?? null)]))
+  const stars = new Map(levels.map(item => [item.id, bestStarsFor(item, saved)]))
   const locked = (item: CatalogItem) => {
     const before = item.campaignLevel - 1
     toast.show(before < 1 ? 'This level is not available yet.' : `Solve level ${before} in this pack to unlock level ${item.campaignLevel}. Revealing an answer does not unlock the next level.`)
@@ -49,7 +50,7 @@ export function PackScreen({ services, pack, onBack, onGame }: { services: Servi
           { label: 'Left', value: String(summary.left) },
         ]} />
         {levels.length
-          ? <LevelGrid levels={levels} states={states} onOpen={item => onGame(item.id, states.get(item.id) === 'solved')} onLocked={locked} />
+          ? <LevelGrid levels={levels} states={states} stars={stars} onOpen={item => onGame(item.id, states.get(item.id) === 'solved')} onLocked={locked} />
           : campaign.error ? <SectionError message="Levels did not load." hint="Check your connection." onRetry={campaign.refresh} />
           : campaign.loading ? <LevelGridSkeleton /> : <Txt variant="body" color={color.muted}>These levels are temporarily unavailable.</Txt>}
         <View style={styles.legend} accessible={false} importantForAccessibility="no-hide-descendants">

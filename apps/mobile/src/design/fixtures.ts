@@ -73,6 +73,9 @@ function memoryPorts() {
   return { vault, store }
 }
 
+/** Example best stars for the solved Beginner levels 1-8 (studio only; the server decides real stars). */
+const exampleStars = [3, 3, 2, 3, 1, 2, 3, 2] as const
+
 /** `card` (1-6) opens How to play at that card, e.g. 4 for the solving demo, 5 for Analyze. */
 export async function createStudioServices(state: StudioState = 'ready', screen: StudioScreen = 'Home', card = 1): Promise<Services> {
   const ports = memoryPorts(), rng = { uuid: () => crypto.randomUUID(), secret: async () => 'design-only-not-a-real-credential'.padEnd(43, 'x') }
@@ -99,8 +102,8 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
       const revealed = screen === 'Solved (revealed)' && !item
       if (solved || revealed || screen === 'Solved') for (const [i, match] of puzzle.matches.entries()) snapshot.inputs[match.id] = { home: exampleScores[i][0], away: exampleScores[i][1] }
       if (revealed) snapshot.answerRevealed = true
-      const attempt = { id: rng.uuid(), kind: 'STANDARD' as const, status: solved ? 'SOLVED' as const : revealed ? 'REVEALED' as const : 'ACTIVE' as const, startedAt, completedAt: solved || revealed ? new Date().toISOString() : null, elapsedTimeSec: 96, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: solved ? 1 : 0 }
-      boards.set(id, { puzzle, progress: { puzzleId: id, revision: 1, status: solved ? 'COMPLETED' : 'IN_PROGRESS', attempts: 1, hintsUsed: 0, hintTypes: [], answerRevealed: revealed, answerRevealedAt: revealed ? attempt.completedAt : null, timeTakenSec: solved ? 96 : null, completedAt: attempt.completedAt, currentState: snapshot, currentAttempt: attempt, firstAttempt: solved ? copy(attempt) : null, bestAttempt: solved ? copy(attempt) : null } as PuzzleProgressEnvelope })
+      const attempt = { id: rng.uuid(), kind: 'STANDARD' as const, status: solved ? 'SOLVED' as const : revealed ? 'REVEALED' as const : 'ACTIVE' as const, startedAt, completedAt: solved || revealed ? new Date().toISOString() : null, elapsedTimeSec: 96, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: solved ? 1 : 0, stars: solved ? exampleStars[(item?.campaignLevel ?? 1) - 1] : null }
+      boards.set(id, { puzzle, progress: { puzzleId: id, revision: 1, status: solved ? 'COMPLETED' : 'IN_PROGRESS', attempts: 1, hintsUsed: 0, hintTypes: [], answerRevealed: revealed, answerRevealedAt: revealed ? attempt.completedAt : null, timeTakenSec: solved ? 96 : null, completedAt: attempt.completedAt, currentState: snapshot, currentAttempt: attempt, firstAttempt: solved ? copy(attempt) : null, bestAttempt: solved ? copy(attempt) : null, bestStars: solved ? attempt.stars ?? 0 : 0 } as PuzzleProgressEnvelope })
     }
     return boards.get(id)!
   }
@@ -116,7 +119,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
     if (path === '/puzzles/campaign') {
       const progress = catalog.filter(item => item.campaignPack === 'BEGINNER' && item.campaignLevel <= 8).map(item => {
         const g = board(item.id).progress
-        return { puzzleId: item.id, status: g.status, attempts: g.attempts, hintsUsed: g.hintsUsed, answerRevealed: g.answerRevealed, answerRevealedAt: g.answerRevealedAt, timeTakenSec: g.timeTakenSec, completedAt: g.completedAt, updatedAt: g.completedAt!, puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: item.difficulty, dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel } }
+        return { puzzleId: item.id, status: g.status, bestStars: g.bestStars ?? 0, attempts: g.attempts, hintsUsed: g.hintsUsed, answerRevealed: g.answerRevealed, answerRevealedAt: g.answerRevealedAt, timeTakenSec: g.timeTakenSec, completedAt: g.completedAt, updatedAt: g.completedAt!, puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: item.difficulty, dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel } }
       })
       return response(wrap({ puzzles: catalog, progress }))
     }
@@ -156,7 +159,7 @@ export async function createStudioServices(state: StudioState = 'ready', screen:
       if (command.type === 'submit') { g.currentState!.inputs = copy(command.payload.inputs); isCorrect = current.puzzle.matches.every((match, i) => g.currentState!.inputs[match.id].home === exampleScores[i][0] && g.currentState!.inputs[match.id].away === exampleScores[i][1]) }
       if (command.type === 'reveal' || isCorrect) {
         g.currentAttempt!.status = isCorrect ? 'SOLVED' : 'REVEALED'; g.currentAttempt!.completedAt = new Date().toISOString()
-        if (isCorrect) { g.status = 'COMPLETED'; g.timeTakenSec = 96; g.firstAttempt ??= copy(g.currentAttempt!); g.bestAttempt = copy(g.currentAttempt!) }
+        if (isCorrect) { g.currentAttempt!.stars = g.hintsUsed === 0 ? 3 : g.hintsUsed <= 2 ? 2 : 1; g.bestStars = Math.max(g.bestStars ?? 0, g.currentAttempt!.stars); g.status = 'COMPLETED'; g.timeTakenSec = 96; g.firstAttempt ??= copy(g.currentAttempt!); g.bestAttempt = copy(g.currentAttempt!) }
         else { g.answerRevealed = g.currentState!.answerRevealed = true; g.currentState!.answerRevealedAt = g.answerRevealedAt = new Date().toISOString(); for (const [i, match] of current.puzzle.matches.entries()) g.currentState!.inputs[match.id] = { home: exampleScores[i][0], away: exampleScores[i][1] } }
       }
     }

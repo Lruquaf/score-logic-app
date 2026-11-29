@@ -16,10 +16,11 @@ export class ApiError extends Error {
 
 /**
  * Every v1 request declares the public contract it parses. 1.3 accepts the optional attempt timing fields
- * (timingMode/activeSince) and the resume/pause commands; without it the server strips them and refuses those commands.
+ * (timingMode/activeSince) and the resume/pause commands; 1.4 adds attempt `stars` and progress `bestStars`.
+ * Without it the server strips the newer fields and refuses those commands.
  */
 export const CONTRACT_HEADER = 'X-ScoreLogic-Contract'
-export const CONTRACT_VERSION = '1.3'
+export const CONTRACT_VERSION = '1.4'
 
 export type Transport = (input: string, init?: RequestInit) => Promise<Response>
 export interface Parser<T> { parse(value: unknown): T }

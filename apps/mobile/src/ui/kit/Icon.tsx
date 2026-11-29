@@ -37,10 +37,11 @@ const shapes = {
 
 export type IconName = keyof typeof shapes
 
-export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color?: string }) {
+/** Outline icons; `filled` also fills the closed shapes (used for earned stars). */
+export function Icon({ name, size = 20, color, filled = false }: { name: IconName; size?: number; color?: string; filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false} importantForAccessibility="no-hide-descendants">
-      {shapes[name].map(d => <Path key={d} d={d} stroke={color ?? colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />)}
+      {shapes[name].map(d => <Path key={d} d={d} stroke={color ?? colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill={filled ? color ?? colors.ink : 'none'} />)}
     </Svg>
   )
 }

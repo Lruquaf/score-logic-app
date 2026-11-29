@@ -33,6 +33,8 @@ type Options = {
   nextUnlocked?: boolean
   hints?: number
   best?: 'self' | 'earlier'
+  /** Stars the fake server awards on a correct Check, and the best it reports alongside. */
+  stars?: { current: number; best: number }
 }
 
 /**
@@ -77,7 +79,8 @@ async function play(options: Options = {}) {
         state.inputs = clone(body.payload.inputs)
         result.isCorrect = server.correct
         if (server.correct) {
-          Object.assign(attempt, { status: 'SOLVED', elapsedTimeSec: 125, completedAt: iso(), submissionCount: 1 })
+          Object.assign(attempt, { status: 'SOLVED', elapsedTimeSec: 125, completedAt: iso(), submissionCount: 1 }, options.stars ? { stars: options.stars.current } : {})
+          if (options.stars) canonical.bestStars = options.stars.best
           Object.assign(canonical, { status: 'COMPLETED', timeTakenSec: 125, completedAt: iso() })
           canonical.firstAttempt ??= clone(attempt)
           canonical.bestAttempt = options.best === 'earlier' ? { ...clone(attempt), id: '44444444-4444-4444-8444-444444444444', elapsedTimeSec: 60 } : clone(attempt)
@@ -357,5 +360,28 @@ test('closing the Reveal confirmation after More returns screen reader focus to 
       const node = [...tags.entries()].find(([, tag]) => tag === last)![0] as { props: { accessibilityLabel?: string } }
       expect(node.props.accessibilityLabel).toBe('More')
     })
+  } finally { await h.close() }
+})
+
+test('the solved screen shows the attempt stars, and the best when a replay earned fewer', async () => {
+  const h = await play({ stars: { current: 2, best: 2 } })
+  try {
+    await h.solve()
+    expect(screen.getByLabelText('2 of 3 stars')).toBeOnTheScreen()
+    expect(screen.queryByText(/^Best:/)).toBeNull()
+  } finally { await h.close() }
+  const replay = await play({ stars: { current: 1, best: 3 } })
+  try {
+    await replay.solve()
+    expect(screen.getByLabelText('1 of 3 stars')).toBeOnTheScreen()
+    expect(screen.getByText('Best: 3 stars')).toBeOnTheScreen()
+  } finally { await replay.close() }
+})
+
+test('without stars from the server the solved screen shows no star row', async () => {
+  const h = await play()
+  try {
+    await h.solve()
+    expect(screen.queryByLabelText(/of 3 stars$/)).toBeNull()
   } finally { await h.close() }
 })

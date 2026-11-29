@@ -56,6 +56,10 @@ export function continueTarget(drafts: Draft[], catalog: CatalogItem[], daily: P
 }
 
 export type LevelState = 'solved' | 'next' | 'open' | 'locked'
+/** Best stars (0-3) the server reports for this level; null when it sent none (an older server or cache). */
+export function bestStarsFor(item: CatalogItem, progress: SavedProgress[]): number | null {
+  return progress.find(entry => entry.puzzleId === item.id)?.bestStars ?? null
+}
 const solvedIds = (progress: SavedProgress[]) => new Set(progress.filter(entry => entry.status === 'COMPLETED').map(entry => entry.puzzleId))
 /** Pack summary strip: solved count, fastest honest solve (reveals excluded), what is left, and the level Play opens. */
 export function packSummary(pack: string, catalog: CatalogItem[], progress: SavedProgress[]) {

@@ -42,7 +42,7 @@ async function harness(options: { solved?: boolean } = {}) {
       if (server.gate && body.type === 'resume') { const wait = server.gate; server.gate = null; server.entered?.(); await wait }
       if (receipts.has(body.commandId)) return json(receipts.get(body.commandId))
       if (body.type === 'resume' || body.type === 'pause') {
-        if (new Headers(init?.headers).get(CONTRACT_HEADER) !== '1.3') return json({ error: { code: 'BAD_REQUEST', message: 'Contract required', details: { reason: 'CONTRACT_VERSION_REQUIRED' } } }, 400)
+        if (Number(new Headers(init?.headers).get(CONTRACT_HEADER)?.split('.')[1] ?? 0) < 3) return json({ error: { code: 'BAD_REQUEST', message: 'Contract required', details: { reason: 'CONTRACT_VERSION_REQUIRED' } } }, 400)
         if (attempt().status !== 'ACTIVE') return json({ error: { code: 'CONFLICT', message: 'Finished', details: { reason: 'ATTEMPT_TERMINAL' } } }, 409)
         if (body.type === 'resume') {
           if (attempt().timingMode !== 'ACTIVE') { attempt().elapsedTimeSec = Math.floor((now - Date.parse(attempt().startedAt)) / 1000); attempt().timingMode = 'ACTIVE' } else bank()
@@ -89,13 +89,13 @@ async function harness(options: { solved?: boolean } = {}) {
 /** Lets queued promises and local writes finish. */
 const settle = async (rounds = 5) => { for (let i = 0; i < rounds; i++) await new Promise(resolve => setImmediate(resolve)) }
 
-test('every v1 request declares contract 1.3, including auth requests and caller headers', async () => {
+test('every v1 request declares contract 1.4, including auth requests and caller headers', async () => {
   const seen: Headers[] = []
   const transport = async (_url: string, init?: RequestInit) => { seen.push(new Headers(init?.headers)); return json(envelope({ ok: true })) }
   await request(transport, origin, '/auth/guest', { method: 'POST', body: '{}' })
   await request(transport, origin, '/puzzles/daily', { headers: { Authorization: 'Bearer token', [CONTRACT_HEADER]: '1.2' } })
-  assert.equal(CONTRACT_VERSION, '1.3')
-  assert.deepEqual(seen.map(headers => headers.get('X-ScoreLogic-Contract')), ['1.3', '1.3'])
+  assert.equal(CONTRACT_VERSION, '1.4')
+  assert.deepEqual(seen.map(headers => headers.get('X-ScoreLogic-Contract')), ['1.4', '1.4'])
   assert.equal(seen[1].get('Authorization'), 'Bearer token')
   const h = await harness()
   try {
@@ -104,7 +104,7 @@ test('every v1 request declares contract 1.3, including auth requests and caller
     await h.controller.sync()
     await cleanup()
     assert.ok(h.headers.length >= 4)
-    assert.ok(h.headers.every(value => value === '1.3'))
+    assert.ok(h.headers.every(value => value === '1.4'))
   } finally { h.controller.dispose() }
 })
 

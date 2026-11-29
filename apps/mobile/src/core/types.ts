@@ -46,6 +46,8 @@ export interface Attempt {
   timingMode?: 'WALL' | 'ACTIVE'
   /** Non-null while an ACTIVE segment runs (display may tick locally); null when paused or idle-capped. */
   activeSince?: string | null
+  /** Contract 1.4: server-awarded stars (1-3) once solved, null otherwise. Never computed on the client. */
+  stars?: number | null
 }
 export interface Snapshot {
   puzzleId: string
@@ -76,6 +78,8 @@ export interface Progress {
   hintsUsed: number
   answerRevealed?: boolean
   completedAt?: string | null
+  /** Contract 1.4: highest stars of the player's solved attempts on this puzzle (0 = none). */
+  bestStars?: number
 }
 export interface PuzzleData { puzzle: Puzzle; progress: Progress | null }
 export interface Draft {

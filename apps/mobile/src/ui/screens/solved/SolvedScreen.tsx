@@ -13,6 +13,8 @@ import { AttemptSummary, isNewBest, isPerfect } from './AttemptSummary.tsx'
 import { Confetti } from './Confetti.tsx'
 import { WithNextLevel } from './NextLevel.tsx'
 import { TickRing } from './TickRing.tsx'
+import { StarRow } from './StarRow.tsx'
+import { useReducedMotion } from '../../motion/useReducedMotion.ts'
 import { useTopInset } from '../../topInset.tsx'
 
 type Props = { services: Services; puzzleId: string; onNext: (target: string) => void; onRestart: (puzzleId: string) => void; onHome: () => void }
@@ -31,6 +33,10 @@ export function SolvedScreen(props: Props) {
 function Result({ services, onNext, onRestart, onHome, puzzle, progress, draft }: Props & { puzzle: Puzzle; progress: Progress; draft: Draft }) {
   const insets = useSafeAreaInsets(), topInset = useTopInset()
   const attempt = progress.currentAttempt!
+  const reduced = useReducedMotion()
+  // Stars are the server's (contract 1.4); an older server sends none and the row is left out.
+  const stars = typeof attempt.stars === 'number' ? attempt.stars : null
+  const best = progress.bestStars ?? null
   // One success haptic when the screen first shows, alongside the tick (spec 9).
   useEffect(() => { haptic('success') }, [])
 
@@ -71,6 +77,8 @@ function Result({ services, onNext, onRestart, onHome, puzzle, progress, draft }
           <TickRing />
           <Txt variant="title" accessibilityRole="header" accessibilityLiveRegion="polite" color={color.card} maxFontSizeMultiplier={1.3} style={styles.heading}>Solved!</Txt>
           <Txt variant="body" color={color.boardLabel} style={styles.center}>{gameTitle(puzzle)}</Txt>
+          {stars !== null ? <View testID="solved-stars" style={styles.starRow}><StarRow stars={stars} size={28} earned={color.lime} empty="rgba(209,235,155,0.35)" reduced={reduced} animate /></View> : null}
+          {stars !== null && best !== null && best > stars ? <Txt variant="body" color={color.boardLabel} style={styles.center}>{`Best: ${best} stars`}</Txt> : null}
           <View style={styles.stats}>
             <Stat label="Time" value={formatDuration(attempt.elapsedTimeSec)} />
             <View style={styles.rule} />
@@ -128,6 +136,7 @@ const styles = StyleSheet.create({
   win: { borderRadius: 24, overflow: 'hidden', alignItems: 'stretch', padding: space(4), paddingTop: space(5), gap: space(1), boxShadow: '0 12px 28px rgba(23,75,54,0.3)' },
   center: { textAlign: 'center' },
   heading: { textAlign: 'center', fontSize: 26, marginTop: space(2) },
+  starRow: { marginTop: space(2) },
   stats: { flexDirection: 'row', marginTop: space(3), backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: radius.tile, paddingVertical: space(2) },
   stat: { flex: 1, alignItems: 'center' },
   rule: { width: 1, backgroundColor: 'rgba(209,235,155,0.15)' },

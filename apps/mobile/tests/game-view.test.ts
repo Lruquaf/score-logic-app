@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { continueTarget, dailyOutcome, dayLabel, levelState, matchMarked, nextEditableCell, packSummary, teamMarked } from '../src/core/game-view.ts'
+import { bestStarsFor, continueTarget, dailyOutcome, dayLabel, levelState, matchMarked, nextEditableCell, packSummary, teamMarked } from '../src/core/game-view.ts'
 import type { Draft, Feedback } from '../src/core/types.ts'
 import { emptySnapshot } from '../src/core/puzzle.ts'
 import { progress, puzzle } from './helpers.ts'
@@ -152,4 +152,11 @@ test('dailyOutcome is solved only with the solved attempt the Solved screen rend
   const bare = { ...progress(puzzle()), status: 'COMPLETED' as const, currentAttempt: null }
   assert.equal(dailyOutcome(bare), 'open')
   assert.equal(dailyOutcome({ ...bare, answerRevealed: true }), 'revealed')
+})
+
+test('bestStarsFor reads the server best stars and is null when the server sent none', () => {
+  const withStars = { ...saved('camp1', 'COMPLETED', 50), bestStars: 2 }
+  assert.equal(bestStarsFor(catalog[0], [withStars]), 2)
+  assert.equal(bestStarsFor(catalog[0], [saved('camp1', 'COMPLETED', 50)]), null)
+  assert.equal(bestStarsFor(catalog[1], [withStars]), null)
 })

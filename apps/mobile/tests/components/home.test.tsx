@@ -25,6 +25,8 @@ const dailyId = examplePuzzle().id
 type Options = {
   /** Beginner levels solved (1..n). */
   solved?: number
+  /** Best stars the server reports for solved levels 1..n, in order; omitted levels have no bestStars (older server). */
+  stars?: number[]
   /** Beginner levels unlocked (1..n); defaults to solved + 1. */
   unlocked?: number
   /** Seed a half-played Beginner level 9 draft, as the player left it. */
@@ -41,6 +43,7 @@ async function open(options: Options = {}) {
   })))
   const done = catalog.slice(0, solved).map((item, index) => ({
     puzzleId: item.id, status: 'COMPLETED', attempts: 1, hintsUsed: 0, answerRevealed: false, answerRevealedAt: null, timeTakenSec: 100 + index * 12, completedAt: null, updatedAt: new Date().toISOString(),
+    ...(options.stars?.[index] !== undefined ? { bestStars: options.stars[index] } : {}),
     puzzle: { id: item.id, contentKey: item.contentKey, mode: 'campaign', difficulty: 'EASY', dailyDate: null, campaignOrder: item.campaignOrder, campaignPack: item.campaignPack, campaignLevel: item.campaignLevel },
   }))
   const campaignPuzzle = (id: string) => {
@@ -300,5 +303,17 @@ test('a status strip above the stack takes the status-bar inset; screens do not 
     await userEvent.press(screen.getByRole('button', { name: /^Beginner pack/ }))
     await screen.findByTestId('pack-screen')
     expect(StyleSheet.flatten(screen.getByTestId('pack-header').props.style).paddingTop).toBe(8)
+  } finally { await h.close() }
+})
+
+test('solved levels show their best stars; a level without stars from the server keeps the tick', async () => {
+  const h = await open({ solved: 3, stars: [3, 1] })
+  try {
+    await userEvent.press(await screen.findByRole('button', { name: /^Beginner pack/ }))
+    expect(await screen.findByRole('button', { name: 'Level 1, solved, 3 of 3 stars' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Level 2, solved, 1 of 3 stars' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Level 3, solved' })).toBeVisible()
+    expect(screen.getAllByTestId('level-stars', { includeHiddenElements: true })).toHaveLength(2)
+    expect(screen.getAllByTestId('level-tick', { includeHiddenElements: true })).toHaveLength(1)
   } finally { await h.close() }
 })
