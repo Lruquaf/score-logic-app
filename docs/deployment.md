@@ -80,7 +80,8 @@ AUTH_TRUST_HOST=true
 
 Secret üretmek için: `openssl rand -base64 32`. Railway üzerinde ayrıca
 `RATE_LIMIT_TRUSTED_PROXY_HOPS=1` kullanın; varsayılan `0` forwarded IP'ye güvenmez,
-cookie'siz istekleri ortak bir limit kovasında toplar.
+tüm auth isteklerini ortak bir limit kovasında toplar. Production doğrulaması
+(`prebuild`/`prestart`) bu değişken yoksa veya `0` ise build'i durdurur.
 
 Opsiyonel servisler:
 
