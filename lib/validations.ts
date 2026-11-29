@@ -128,7 +128,9 @@ export const puzzleProgressEnvelopeSchema = z.object({
   currentState: puzzleProgressStateSchema.nullable(),
   currentAttempt: z.lazy(() => puzzleAttemptSummarySchema).nullable().optional(),
   firstAttempt: z.lazy(() => puzzleAttemptSummarySchema).nullable().optional(),
-  bestAttempt: z.lazy(() => puzzleAttemptSummarySchema).nullable().optional()
+  bestAttempt: z.lazy(() => puzzleAttemptSummarySchema).nullable().optional(),
+  // Contract 1.4 (packages/contracts keeps the public twin): best stars of the player's solved attempts.
+  bestStars: z.number().int().min(0).max(3).optional()
 })
 
 export const saveProgressSchema = z.object({
@@ -148,7 +150,9 @@ export const puzzleAttemptSummarySchema = z.object({
   answerRevealedAt: z.string().datetime().nullable(),
   submissionCount: z.number().int().min(0),
   timingMode: z.enum(['WALL', 'ACTIVE']).optional(),
-  activeSince: z.string().datetime().nullable().optional()
+  activeSince: z.string().datetime().nullable().optional(),
+  // Contract 1.4: stars-v1 result, 1-3 once solved, null otherwise.
+  stars: z.number().int().min(1).max(3).nullable().optional()
 })
 
 export const startPuzzleAttemptSchema = z.object({

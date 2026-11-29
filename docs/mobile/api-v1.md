@@ -127,7 +127,12 @@ Aynı UUID + secret ile aynı endpoint’e yeniden POST, session artık iptal ol
 
 Belirsiz yanıt yeni UUID ile tekrar edilmez veya otomatik guest yaratılarak gizlenmez. Başarıdan sonra cihazda owner ve birleşmiş eski guest owner’larının cache/draft/outbox/archive verisi temizlenir; ilgisiz hesaplar korunur. Local cleanup yarıda kalırsa SecureStore’daki onay ve owner listesiyle yeniden başlatılır. “Start a new guest” ayrı, açık bir kullanıcı eylemidir.
 
-Backend rollout: `20261123000000_attempt_active_timing` dahil 23 migration uygulanmalıdır. Public contract paket sürümü bu backend dalında bilerek **1.2.0** kalır (additive `resume`/`pause` ve optional attempt timing alanlarıyla); sürümü burada artırmak `apps/mobile/package-lock.json` ile uyumsuzluk yaratır. **1.3.0** artışı, native client bu özelliği benimsediğinde redesign dalında lockfile ile birlikte yapılır. `X-ScoreLogic-Contract: 1.3` header'ı bu benimseme sözleşmesini adlandırır. API wire sürümü v1’dir. Deletion receipt migration'ı yalnız yerel test veritabanlarına uygulandı; `20261123000000_attempt_active_timing` henüz hiçbir veritabanına uygulanmadı.
+Backend rollout: `20261123000000_attempt_active_timing` ve `20261129000000_attempt_stars` dahil 24 migration uygulanmalıdır. Public contract paketi **1.4.0**'dır; `apps/mobile/package-lock.json` girdisi aynı sürümdedir. `X-ScoreLogic-Contract: 1.3` aktif oyun süresini, `1.4` yıldız alanlarını benimseyen client'ı adlandırır. API wire sürümü v1’dir. Deletion receipt migration'ı yalnız yerel test veritabanlarına uygulandı; `20261123000000_attempt_active_timing` ve `20261129000000_attempt_stars` henüz hiçbir veritabanına uygulanmadı.
+
+Yıldız rollout notları:
+- Migration, mevcut çözülmüş attempt'lerin yıldızlarını ve `bestStars` değerlerini doldurur. Migration ile bütün instance'ların yeni koda geçmesi arasında eski kodla çözülen attempt'ler `stars = null` kalır. Bütün instance'lar yeni koda geçince migration dosyasındaki `-- backfill:start` / `-- backfill:end` bloğu bir kez daha çalıştırılır; blok idempotenttir.
+- Yeni kodla saklanan command receipt'leri `stars`/`bestStars` içerir. 1.4 öncesi bir sunucuya geri dönülürse bu receipt'lerin replay'i strict parse yüzünden hata verebilir; geri dönüş planı bunu hesaba katmalıdır.
+- Legacy web route'ları (`app/api/*`) aynı mapper'ları kullandığı için yanıtlarına `stars`/`bestStars` eklenir. Web istemcisi bu yanıtları strict parse etmediği için değişiklik additive'dir.
 
 
 ## Sınırlar ve doğrulama

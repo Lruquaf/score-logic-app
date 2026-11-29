@@ -19,7 +19,7 @@ describe('stars on solved attempts (PostgreSQL)', () => {
   let identity: NativeAuthResult
   const users = new Set<string>()
   const origin = 'https://scorelogic.test'
-  const contract = { 'x-scorelogic-contract': '1.4' }
+  const contract: Record<string, string> = { 'x-scorelogic-contract': '1.4' }
   const request = (path: string, body?: unknown) => new NextRequest(`${origin}${path}`, {
     method: body === undefined ? 'GET' : 'POST',
     headers: { authorization: `Bearer ${identity.session.accessToken}`, 'content-type': 'application/json', ...contract },
@@ -89,6 +89,16 @@ describe('stars on solved attempts (PostgreSQL)', () => {
     const read = await getProgress(request('/api/v1/user/progress'))
     const listed = userProgressResponseSchema.parse(await read.json())
     expect(listed.data.progress!.entries.find(entry => entry.puzzleId === puzzle.id)?.bestStars).toBe(3)
+
+    // A 1.3 client (strict schemas without stars) gets neither field, on reads or on a receipt replay.
+    contract['x-scorelogic-contract'] = '1.3'
+    try {
+      const old = await (await getProgress(request('/api/v1/user/progress'))).json()
+      expect(old.data.progress.entries.find((entry: { puzzleId: string }) => entry.puzzleId === puzzle.id)).not.toHaveProperty('bestStars')
+      const replayed = await command('submit', { attemptId: first.result.attempt!.id, inputs: answer() }, first.revision, submitId)
+      expect(replayed.result.progress).not.toHaveProperty('bestStars')
+      expect(replayed.result.progress.currentAttempt).not.toHaveProperty('stars')
+    } finally { contract['x-scorelogic-contract'] = '1.4' }
   })
 
   it('backfills stars with the same rule as starsFor', async () => {

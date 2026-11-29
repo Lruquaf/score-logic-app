@@ -4,8 +4,9 @@ import {
   apiErrorEnvelopeSchema, apiMetaSchema, businessDateSchema, deleteAccountRequestSchema,
   nativeGuestRequestSchema, nativeLoginRequestSchema, nativeRegisterRequestSchema,
   nativeSessionResponseSchema, puzzleCommandSchema, puzzleCommandResponseSchema,
-  puzzleAttemptSummarySchema, puzzlePublicSchema, puzzleResponseSchema
+  puzzleAttemptSummarySchema, puzzlePublicSchema, puzzleResponseSchema, userProgressItemSchema
 } from '@/packages/contracts/src'
+import { puzzleProgressEnvelopeSchema } from '@/packages/contracts/src/game'
 import { legacyAttemptSummarySchema, legacyCommandResultSchema } from './legacy-contract-1.2'
 import { sampleDailyPuzzlePrivate, sampleDailyPuzzlePublic, sampleProgressEnvelope, sampleProgressState } from '@/lib/fixtures/samplePuzzle'
 
@@ -80,6 +81,35 @@ describe('public mobile contracts', () => {
       expect(imports.every((specifier) => specifier === 'zod' || /^\.\/[\w-]+$/.test(specifier)), name).toBe(true)
       expect(source, name).not.toMatch(/@prisma|@\/|process\.env|server-only/)
     }
+  })
+
+  describe('stars (contract 1.4, additive)', () => {
+    const attempt = {
+      id: commandId, kind: 'STANDARD', status: 'SOLVED', startedAt: '2026-11-13T10:00:00.000Z', completedAt: '2026-11-13T10:02:00.000Z',
+      elapsedTimeSec: 120, hintsUsed: 0, hintTypes: [], answerRevealedAt: null, submissionCount: 1
+    }
+    const item = {
+      puzzleId: sampleProgressEnvelope.puzzleId, status: 'COMPLETED', attempts: 1, hintsUsed: 0, answerRevealed: false,
+      answerRevealedAt: null, timeTakenSec: 120, completedAt: '2026-11-13T10:02:00.000Z', updatedAt: '2026-11-13T10:02:00.000Z',
+      puzzle: { id: sampleProgressEnvelope.puzzleId, contentKey: 'daily:2026-11-13', mode: 'daily', difficulty: 'EASY', dailyDate: '2026-11-13', campaignOrder: null, campaignPack: null, campaignLevel: null }
+    }
+
+    it('accepts attempt stars 1-3 or null and rejects anything else; old attempts without stars still parse', () => {
+      for (const stars of [1, 2, 3, null]) expect(puzzleAttemptSummarySchema.parse({ ...attempt, stars }).stars).toBe(stars)
+      for (const stars of [0, 4, 2.5]) expect(puzzleAttemptSummarySchema.safeParse({ ...attempt, stars }).success).toBe(false)
+      expect(puzzleAttemptSummarySchema.parse(attempt)).not.toHaveProperty('stars')
+    })
+
+    it('accepts bestStars 0-3 on progress envelopes and progress items, and both still parse without it', () => {
+      for (const bestStars of [0, 3]) {
+        expect(puzzleProgressEnvelopeSchema.parse({ ...sampleProgressEnvelope, bestStars }).bestStars).toBe(bestStars)
+        expect(userProgressItemSchema.parse({ ...item, bestStars }).bestStars).toBe(bestStars)
+      }
+      expect(puzzleProgressEnvelopeSchema.safeParse({ ...sampleProgressEnvelope, bestStars: 4 }).success).toBe(false)
+      expect(userProgressItemSchema.safeParse({ ...item, bestStars: -1 }).success).toBe(false)
+      expect(puzzleProgressEnvelopeSchema.parse(sampleProgressEnvelope)).not.toHaveProperty('bestStars')
+      expect(userProgressItemSchema.parse(item)).not.toHaveProperty('bestStars')
+    })
   })
 
   describe('active play time (contract 1.3, additive)', () => {
