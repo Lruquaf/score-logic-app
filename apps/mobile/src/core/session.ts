@@ -11,6 +11,8 @@ export class SessionClient {
   private sessionPromise: Promise<SessionData> | null = null
   private refreshPromise: Promise<SessionData> | null = null
   private authenticationPromise: Promise<SessionData> | null = null
+  /** Server time minus device time, learned from every response's `meta.serverTime` (0 until the first reply). */
+  private serverOffset = 0
   constructor(origin: string, vault: Vault, random: RandomSource, parser: Parser<SessionData>, transport: Transport = fetch) {
     this.origin = origin
     this.vault = vault
@@ -43,7 +45,7 @@ export class SessionClient {
       await this.vault.set('installation', installation)
     }
     this.validateSaved(installation, nativeGuestRequestSchema)
-    const response = await request(this.transport, this.origin, '/auth/guest', { method: 'POST', body: JSON.stringify(installation) }, this.parser)
+    const response = this.observe(await request(this.transport, this.origin, '/auth/guest', { method: 'POST', body: JSON.stringify(installation) }, this.parser))
     await this.vault.set('session', response.data)
     return response.data
   }
@@ -62,7 +64,7 @@ export class SessionClient {
       await this.vault.set('refresh-pending', body)
     }
     this.validateSaved(body, nativeRefreshRequestSchema)
-    const response = await request(this.transport, this.origin, '/auth/refresh', { method: 'POST', body: JSON.stringify(body) }, this.parser)
+    const response = this.observe(await request(this.transport, this.origin, '/auth/refresh', { method: 'POST', body: JSON.stringify(body) }, this.parser))
     await this.vault.set('session', response.data)
     await this.vault.remove('refresh-pending')
     return response.data
@@ -73,8 +75,8 @@ export class SessionClient {
     if (identity.user.id !== owner) throw new ApiError(409, 'OWNER_CHANGED', 'This request belongs to a different player. Restore its original session before retrying.')
     const sameOwner = (next: SessionData) => { if (next.user.id !== owner) throw new ApiError(409, 'OWNER_CHANGED', 'Your session changed. This operation stays with its original player.'); return next }
     if (await this.vault.get('refresh-pending')) identity = sameOwner(await this.refresh(identity.session.accessToken))
-    if (Date.parse(identity.session.accessTokenExpiresAt) - Date.now() < 30_000) identity = sameOwner(await this.refresh(identity.session.accessToken))
-    const send = () => request(this.transport, this.origin, path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${identity.session.accessToken}` } }, parser)
+    if (this.expiresSoon(identity)) identity = sameOwner(await this.refresh(identity.session.accessToken))
+    const send = async () => this.observe(await request(this.transport, this.origin, path, { ...options, headers: { ...options.headers, Authorization: `Bearer ${identity.session.accessToken}` } }, parser))
     try { return await send() }
     catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error
@@ -107,7 +109,7 @@ export class SessionClient {
     if (!pending || !['login', 'register'].includes(pending.kind)) throw new ApiError(409, 'INVALID_LOCAL_CREDENTIAL', 'Saved sign-in recovery data could not be read. It has been preserved.')
     this.validateSaved(pending.body, pending.kind === 'login' ? nativeLoginRequestSchema : nativeRegisterRequestSchema)
     try {
-      const response = await request(this.transport, this.origin, `/auth/${pending.kind}`, { method: 'POST', body: JSON.stringify(pending.body) }, this.parser)
+      const response = this.observe(await request(this.transport, this.origin, `/auth/${pending.kind}`, { method: 'POST', body: JSON.stringify(pending.body) }, this.parser))
       await this.vault.set('session', response.data)
       await this.vault.remove('auth-pending')
       return response.data
@@ -115,6 +117,15 @@ export class SessionClient {
       if (error instanceof ApiError && error.status >= 400 && error.status < 500 && ![408, 426, 429].includes(error.status)) await this.vault.remove('auth-pending')
       throw error
     }
+  }
+  /** Token life is measured on the server timeline, so a device clock running ahead does not rotate on every call. */
+  private expiresSoon(identity: SessionData) {
+    return Date.parse(identity.session.accessTokenExpiresAt) - (Date.now() + this.serverOffset) < 30_000
+  }
+  private observe<T>(envelope: Envelope<T>) {
+    const serverTime = Date.parse(envelope.meta.serverTime)
+    if (Number.isFinite(serverTime)) this.serverOffset = serverTime - Date.now()
+    return envelope
   }
   private validateSaved(value: unknown, parser: Parser<unknown>) {
     try { parser.parse(value) } catch { throw new ApiError(409, 'INVALID_LOCAL_CREDENTIAL', 'Saved session recovery data could not be read. It has been kept on this device. Update the app or retry.') }
@@ -170,7 +181,7 @@ export class SessionClient {
     if (!pending) {
       let identity = await this.savedSession()
       if (!identity) throw new Error('Restore your session before deleting its data.')
-      if (Date.parse(identity.session.accessTokenExpiresAt) < Date.now() + 30_000) identity = await this.refresh(identity.session.accessToken)
+      if (this.expiresSoon(identity)) identity = await this.refresh(identity.session.accessToken)
       pending = { owner: identity.user.id, body: { confirmation: 'DELETE', commandId: this.random.uuid(), deletionSecret: await this.random.secret(), ...(password ? { password } : {}) } }
       this.validateSaved(pending.body, deleteAccountRequestSchema)
       await this.vault.set('delete-pending', pending)
