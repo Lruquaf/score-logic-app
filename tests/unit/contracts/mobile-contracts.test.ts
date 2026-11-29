@@ -7,6 +7,7 @@ import {
   puzzleAttemptSummarySchema, puzzlePublicSchema, puzzleResponseSchema, userProgressItemSchema
 } from '@/packages/contracts/src'
 import { puzzleProgressEnvelopeSchema } from '@/packages/contracts/src/game'
+import { nativeUserSchema, setUsernameDataSchema, setUsernameRequestSchema, usernameAvailabilitySchema, usernameSchema } from '@/packages/contracts/src/auth'
 import { legacyAttemptSummarySchema, legacyCommandResultSchema } from './legacy-contract-1.2'
 import { sampleDailyPuzzlePrivate, sampleDailyPuzzlePublic, sampleProgressEnvelope, sampleProgressState } from '@/lib/fixtures/samplePuzzle'
 
@@ -81,6 +82,26 @@ describe('public mobile contracts', () => {
       expect(imports.every((specifier) => specifier === 'zod' || /^\.\/[\w-]+$/.test(specifier)), name).toBe(true)
       expect(source, name).not.toMatch(/@prisma|@\/|process\.env|server-only/)
     }
+  })
+
+  describe('username (contract 1.4, additive)', () => {
+    const user = { id: 'account-one', email: 'player@example.invalid', isAnonymous: false }
+    it('formats usernames: trimmed, 3-20 letters, digits or underscore', () => {
+      expect(usernameSchema.parse('  Star_1 ')).toBe('Star_1')
+      for (const bad of ['ab', 'a'.repeat(21), 'star-1', 'stär', 'a b']) expect(usernameSchema.safeParse(bad).success).toBe(false)
+    })
+    it('accepts users with or without a username and stays strict', () => {
+      expect(nativeUserSchema.parse(user)).toEqual(user)
+      expect(nativeUserSchema.parse({ ...user, username: null }).username).toBeNull()
+      expect(nativeUserSchema.parse({ ...user, username: 'Star_1' }).username).toBe('Star_1')
+      expect(nativeUserSchema.safeParse({ ...user, nickname: 'x' }).success).toBe(false)
+    })
+    it('validates availability answers and the change request and result', () => {
+      expect(usernameAvailabilitySchema.parse({ available: false, reason: 'TAKEN' })).toEqual({ available: false, reason: 'TAKEN' })
+      expect(usernameAvailabilitySchema.safeParse({ available: false, reason: 'MAYBE' }).success).toBe(false)
+      expect(setUsernameRequestSchema.safeParse({ username: 'Star_1', userId: 'forged' }).success).toBe(false)
+      expect(setUsernameDataSchema.parse({ user: { ...user, username: 'Star_1' } }).user.username).toBe('Star_1')
+    })
   })
 
   describe('stars (contract 1.4, additive)', () => {

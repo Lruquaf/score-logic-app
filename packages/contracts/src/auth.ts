@@ -71,7 +71,8 @@ export const usernameRejectionSchema = z.enum(['INVALID', 'RESERVED', 'TAKEN'])
 export const usernameAvailabilitySchema = z.object({ available: z.boolean(), reason: usernameRejectionSchema.optional() }).strict()
 export const usernameAvailabilityResponseSchema = successEnvelopeSchema(usernameAvailabilitySchema)
 export const setUsernameRequestSchema = z.object({ username: z.string().max(64) }).strict()
-export const setUsernameResponseSchema = successEnvelopeSchema(z.object({ user: nativeUserSchema }).strict())
+export const setUsernameDataSchema = z.object({ user: nativeUserSchema }).strict()
+export const setUsernameResponseSchema = successEnvelopeSchema(setUsernameDataSchema)
 
 export type NativeGuestRequest = z.infer<typeof nativeGuestRequestSchema>
 export type NativeLoginRequest = z.infer<typeof nativeLoginRequestSchema>

@@ -102,6 +102,8 @@ export function AppRoot({ services }: { services: Services }) {
   // First-run How to play: offered at most once per launch, only after the launch link (if any) is known.
   const tutorialOffered = useRef(false)
   const [navigationReady, setNavigationReady] = useState(0), [linksSettled, setLinksSettled] = useState(false)
+  // The username prompt waits for the tutorial's decision and re-checks whenever the root stack depth changes.
+  const [tutorialDecided, setTutorialDecided] = useState(false), [rootDepth, setRootDepth] = useState(0)
   const network = useNetworkState()
   useEffect(() => { const sub = BackHandler.addEventListener('hardwareBackPress', () => services.runtime.getSnapshot().transition); return () => sub.remove() }, [services])
   useEffect(() => {
@@ -140,18 +142,21 @@ export function AppRoot({ services }: { services: Services }) {
       tutorialOffered.current = true
       const root = navigation.getRootState()
       if (!seen && root?.routes.length === 1 && root.routes[0].name === 'Home') navigation.navigate('Help')
+      setTutorialDecided(true)
     })
     return () => { live = false }
   }, [services, navigation, owner, state.phase, state.transition, linksSettled, navigationReady])
-  // Accounts without a username are offered the choice once per launch, only from a plain Home (never over a link,
-  // a resumed route or the tutorial). "Not now" closes it; the app stays fully usable either way.
+  // Accounts without a username are offered the choice once per launch, only from a plain Home: after the launch link
+  // (if any) has been handled and after the first-run tutorial has been decided (and closed, if it opened).
+  // "Not now" closes it; the app stays fully usable either way.
   const needsUsername = state.phase === 'ready' && !state.transition && state.identity?.isAnonymous === false && (state.identity.username ?? null) === null
+  const tutorialSettled = !services.config.firstRunTutorial || tutorialDecided
   useEffect(() => {
-    if (!needsUsername || !navigationReady || !navigation.isReady()) return
+    if (!needsUsername || !linksSettled || !tutorialSettled || !navigationReady || !navigation.isReady()) return
     const root = navigation.getRootState()
     if (root?.routes.length !== 1 || root.routes[0].name !== 'Home') return
     if (services.runtime.takeUsernamePrompt()) navigation.navigate('Username', { mode: 'choose' })
-  }, [services, navigation, needsUsername, navigationReady, owner])
+  }, [services, navigation, needsUsername, linksSettled, tutorialSettled, navigationReady, rootDepth, owner])
   function resetTo(intent: NavigationIntent) {
     const route = routeForIntent(intent)
     navigation.reset({ index: route.name === 'Home' ? 0 : 1, routes: route.name === 'Home' ? [{ name: 'Home' }] : [{ name: 'Home' }, route] })
@@ -171,6 +176,7 @@ export function AppRoot({ services }: { services: Services }) {
   function continueGuest() { resetTo(lastIntent.current) }
   const back = (stack: { canGoBack(): boolean; goBack(): void; replace(name: 'Home'): void }) => () => { if (stack.canGoBack()) stack.goBack(); else stack.replace('Home') }
   function rememberRoute() {
+    setRootDepth(navigation.getRootState()?.routes.length ?? 0)
     const route = navigation.getCurrentRoute()
     if (route?.name === 'Game' && route.params && 'target' in route.params && typeof route.params.target === 'string') lastIntent.current = { target: route.params.target }
     else if (route?.name === 'Home' || route?.name === 'Stats') lastIntent.current = { tab: route.name }

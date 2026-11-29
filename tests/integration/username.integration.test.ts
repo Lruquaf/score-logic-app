@@ -88,6 +88,25 @@ describe('usernames (PostgreSQL)', () => {
     expect(refreshed.body.data.user.username).toBe(fresh.toUpperCase())
   })
 
+  it('never shows the username to a 1.3 client on guest, login, refresh or a replayed sign-up', async () => {
+    const auth = (action: string, body: unknown, contract: string) => call(nativeAuthAction(new NextRequest(`${origin}/api/v1/auth/${action}`, { method: 'POST', headers: headers(undefined, contract), body: JSON.stringify(body) }), action))
+    const visitor = await auth('guest', { commandId: randomUUID(), installationSecret: randomBytes(32).toString('base64url') }, '1.3')
+    users.add(visitor.body.data.user.id)
+    expect(visitor.body.data.user).not.toHaveProperty('username')
+    const email = `${randomUUID()}@username.test`, commandId = randomUUID(), name = `Hidden_${suffix()}`
+    const created = await register({ commandId, email, username: name })
+    expect(created.body.data.user.username).toBe(name)
+    const replayed = await auth('register', { commandId, email, password: 'integration-password', username: name }, '1.3')
+    expect(replayed.status).toBe(200)
+    expect(replayed.body.data.user).not.toHaveProperty('username')
+    const login = await auth('login', { commandId: randomUUID(), email, password: 'integration-password' }, '1.3')
+    expect(login.body.data.user).not.toHaveProperty('username')
+    const refreshed = await auth('refresh', { commandId: randomUUID(), refreshToken: login.body.data.session.refreshToken }, '')
+    expect(refreshed.body.data.user).not.toHaveProperty('username')
+    const current = await auth('login', { commandId: randomUUID(), email, password: 'integration-password' }, '1.4')
+    expect(current.body.data.user.username).toBe(name)
+  })
+
   it('frees the username when the account is deleted', async () => {
     const name = `Gone_${suffix()}`
     const owner = await register({ username: name })

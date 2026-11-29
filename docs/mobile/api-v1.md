@@ -96,6 +96,8 @@ Attempt özeti (`attempt`, `progress.currentAttempt|firstAttempt|bestAttempt`) `
 - `GET /account/username?name=<ad>`: `{ available, reason? }` (`INVALID | RESERVED | TAKEN`). Misafir dahil her native oturuma açıktır (kayıt formu misafir oturumunda doldurulur); çağıranın kendi adı `available: true` sayılır. Auth rate limit kuralı kullanılır.
 - `POST /account/username` body `{ username }` (strict, en çok 1 KB): hesabın adını koyar veya değiştirir, `{ user }` döner. Eski ad hemen serbest kalır; aynı adı farklı büyük/küçük harfle kaydetmek yalnız görünen biçimi değiştirir. Misafirde `403 FORBIDDEN`, çakışmada `409 USERNAME_TAKEN`.
 - Ayrılmış ve engelli ad listeleri yalnız sunucudadır; client yalnız biçimi kontrol eder.
+- Yayın sırası: 1.4 native client kayıtta `username` gönderir; 1.4 öncesi sunucunun strict register şeması bu alanı reddeder. Bu yüzden `20261130000000_user_username` migration'ı ve 1.4 sunucusu, 1.4 native build'i mağazaya çıkmadan önce yayına alınmalıdır. 1.4 adı henüz hiçbir dağıtılmış build'de kullanılmadığı için yıldızlar ve kullanıcı adı aynı sürümde birlikte çıkar.
+- Rate limit: ad kontrolü istemci (IP) başına sayılır, böylece yeni misafir oturumları yeni kota yaratmaz; ad değiştirme hesap başına ayrı kotadadır. Anahtarlar kullanıcı kimliğini hash'lenmiş tutar.
 
 Rollout notu: 1.3 client'ın `ACTIVE` yaptığı bir attempt'i aynı hesaptaki 1.2 client okuduğunda WALL biçimli bir attempt görür ve kendi yerel sayacını duvar saatine göre ilerletebilir; bu yüzden ekranda resmi sunucu süresinden farklı bir değer gösterebilir. Bu yalnız gösterimdir: resmi süre her zaman sunucudaki `elapsedTimeSec` değeridir ve 1.2 client'ın hamleleri bunu değiştirmez.
 

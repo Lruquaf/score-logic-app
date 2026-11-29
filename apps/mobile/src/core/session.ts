@@ -1,7 +1,4 @@
-import { deleteAccountDataSchema, deleteAccountRequestSchema, nativeGuestRequestSchema, nativeLoginRequestSchema, nativeLogoutResponseSchema, nativeRefreshRequestSchema, nativeRegisterRequestSchema, usernameAvailabilitySchema, nativeUserSchema } from '@scorelogic/contracts'
-import { z } from 'zod'
-
-const setUsernameData = z.object({ user: nativeUserSchema }).strict()
+import { deleteAccountDataSchema, deleteAccountRequestSchema, nativeGuestRequestSchema, nativeLoginRequestSchema, nativeLogoutResponseSchema, nativeRefreshRequestSchema, nativeRegisterRequestSchema, usernameAvailabilitySchema, setUsernameDataSchema } from '@scorelogic/contracts'
 import type { SessionData, Vault, RandomSource, Envelope } from './types.ts'
 import { ApiError, request, type Transport, type Parser } from './http.ts'
 
@@ -133,7 +130,7 @@ export class SessionClient {
   /** Contract 1.4: sets or changes the account's username and keeps the saved session in step. */
   async setUsername(name: string) {
     const owner = (await this.ensureSession()).user.id
-    const response = await this.call('/account/username', { method: 'POST', body: JSON.stringify({ username: name }) }, setUsernameData, owner)
+    const response = await this.call('/account/username', { method: 'POST', body: JSON.stringify({ username: name }) }, setUsernameDataSchema, owner)
     const saved = await this.savedSession()
     if (saved?.user.id === owner) await this.vault.set('session', { ...saved, user: response.data.user })
     return response.data.user

@@ -1,8 +1,10 @@
 import { AccessibilityInfo, Alert } from 'react-native'
+import * as Linking from 'expo-linking'
 import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native'
 import { DeleteScreen } from '../../src/ui/screens/account/DeleteScreen'
 import type { Services } from '../../src/ui/services'
 import { openApp } from './support/app-harness'
+import { origin } from '../helpers'
 
 beforeEach(() => {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false)
@@ -253,5 +255,25 @@ test('changing the username saves it, and a taken name shows the error under the
     expect(await screen.findByTestId('account-screen')).toBeVisible()
     expect(screen.getByText('@New_Name')).toBeVisible()
     expect(h.usernameBodies.at(-1)).toEqual({ username: 'New_Name' })
+  } finally { await h.close() }
+})
+
+test('a launch from a puzzle link opens the puzzle and never slips the username prompt underneath it', async () => {
+  jest.spyOn(Linking, 'getInitialURL').mockImplementation(() => new Promise(resolve => setTimeout(() => resolve(`${origin}/puzzles/ckscorepuzzledaily000000001`), 5)))
+  const h = await openApp({ signedIn: true, username: null, tutorialSeen: true })
+  try {
+    expect(await screen.findByTestId('game-screen')).toBeOnTheScreen()
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 30)) })
+    expect(screen.queryByTestId('username-screen', { includeHiddenElements: true })).toBeNull()
+  } finally { await h.close() }
+})
+
+test('an unseen tutorial comes first; the username prompt follows once it is closed', async () => {
+  const h = await openApp({ signedIn: true, username: null, firstRunTutorial: true })
+  try {
+    expect(await screen.findByTestId('howto-screen')).toBeOnTheScreen()
+    expect(screen.queryByTestId('username-screen', { includeHiddenElements: true })).toBeNull()
+    await userEvent.press(screen.getByRole('button', { name: 'Close How to play' }))
+    expect(await screen.findByTestId('username-screen')).toBeOnTheScreen()
   } finally { await h.close() }
 })

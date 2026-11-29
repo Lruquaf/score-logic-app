@@ -11,7 +11,7 @@ import {
   authenticateNative, createNativeGuest, deleteNativeUser, NativeAuthError,
   refreshNativeSession, revokeNativeSession, revokeNativeRefreshToken
 } from '@/lib/auth/native/service'
-import { enforceRateLimit, getAuthClientIdentifier, RATE_LIMIT_RULES } from '@/lib/security/rate-limit'
+import { enforceRateLimit, getAuthClientIdentifier, hashIdentifier, RATE_LIMIT_RULES } from '@/lib/security/rate-limit'
 import {
   commandPayloadHash, currentMutationReceipt, findCommandReceipt, runNativeCommand
 } from '@/lib/services/puzzle-mutations'
@@ -19,7 +19,7 @@ import {
   commandIdSchema, deleteAccountRequestSchema, nativeGuestRequestSchema, nativeLoginRequestSchema,
   nativeLogoutRequestSchema, nativeRefreshRequestSchema, nativeRegisterRequestSchema,
   nativeSessionDataSchema, puzzleCommandResultSchema, puzzleCommandSchema, puzzleIdSchema,
-  setUsernameRequestSchema, usernameAvailabilitySchema
+  setUsernameDataSchema, setUsernameRequestSchema, usernameAvailabilitySchema
 } from '@/packages/contracts/src'
 import { setAccountUsername, usernameAvailability } from '@/lib/services/account-username'
 import { POST as attempt } from '@/lib/services/puzzle-handlers/attempt'
@@ -154,12 +154,20 @@ export async function deleteAccount(request: NextRequest) {
   }
 }
 
+/**
+ * Rate-limit keys for the username endpoints. Checks count per client (a new guest session must not buy a new bucket,
+ * or names could be enumerated); changes count per account in their own bucket. User ids are hashed, never raw.
+ */
+export function usernameLimitKey(kind: 'check' | 'change', request: NextRequest, userId: string) {
+  return kind === 'check' ? `username-check:${getAuthClientIdentifier(request)}` : `username-change:${hashIdentifier(userId)}`
+}
+
 /** GET /api/v1/account/username?name= — availability for the sign-up and change forms (any native session, guests too). */
 export function checkUsername(request: NextRequest) {
   return withClientContract(request, async () => {
     try {
       const principal = await requireNativeRequest(request)
-      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: `username:${principal.userId}` })
+      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: usernameLimitKey('check', request, principal.userId) })
       if (limit.response) return await adaptLegacyResponse(limit.response)
       return v1Success(usernameAvailabilitySchema.parse(await usernameAvailability(principal, request.nextUrl.searchParams.get('name') ?? '')))
     } catch (error) { return v1Caught(error, 'Native username check') }
@@ -171,10 +179,10 @@ export function changeUsername(request: NextRequest) {
   return withClientContract(request, async () => {
     try {
       const principal = await requireNativeRequest(request)
-      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: `username:${principal.userId}` })
+      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: usernameLimitKey('change', request, principal.userId) })
       if (limit.response) return await adaptLegacyResponse(limit.response)
       const body = setUsernameRequestSchema.parse(await readBoundedJson(request, 1_024))
-      return v1Success(await setAccountUsername(principal, body.username))
+      return v1Success(setUsernameDataSchema.parse(await setAccountUsername(principal, body.username)))
     } catch (error) { return v1Caught(error, 'Native username change') }
   })
 }
