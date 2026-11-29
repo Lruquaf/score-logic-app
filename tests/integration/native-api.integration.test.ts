@@ -42,8 +42,8 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     users.add(result.user.id)
     return result
   }
-  async function command(type: string, payload: unknown, baseRevision: number, commandId = randomUUID(), token?: string) {
-    const response = await nativePuzzleCommand(request(`/api/v1/puzzles/${puzzle.id}/commands`, { type, payload, baseRevision, commandId }, token), puzzle.id)
+  async function command(type: string, payload: unknown, baseRevision: number, commandId = randomUUID(), token?: string, extra: Record<string, string> = {}) {
+    const response = await nativePuzzleCommand(request(`/api/v1/puzzles/${puzzle.id}/commands`, { type, payload, baseRevision, commandId }, token, extra), puzzle.id)
     return { status: response.status, body: await response.json() }
   }
   async function start() {
@@ -174,6 +174,41 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     expect(duplicate.body.data).toEqual(replay.body.data)
     expect(await prisma.puzzleAttempt.count({ where: { userId: identity.user.id, puzzleId: puzzle.id, kind: 'REPLAY' } })).toBe(1)
     expect((await command('reveal', payload, initial.revision, revealId)).body.data).toEqual(shown.body.data)
+  })
+
+  it('measures active play time with resume/pause receipts that never consume the board revision', async () => {
+    const initial = await start(), payload = { attemptId: initial.result.attempt.id }
+    const v13 = { 'x-scorelogic-contract': '1.3' }
+    const timing = (type: string, commandId = randomUUID(), base = 0) => command(type, payload, base, commandId, undefined, v13)
+    await prisma.puzzleAttempt.update({ where: { id: payload.attemptId }, data: { startedAt: new Date(Date.now() - 90_000) } })
+    expect((await command('resume', payload, initial.revision)).body.error.details.reason).toBe('CONTRACT_VERSION_REQUIRED')
+    const resumed = await timing('resume', randomUUID(), initial.revision)
+    expect(resumed.status).toBe(200)
+    puzzleCommandResponseSchema.parse(resumed.body)
+    expect(resumed.body.data.revision).toBe(initial.revision)
+    expect(resumed.body.data.result.attempt.timingMode).toBe('ACTIVE')
+    expect(resumed.body.data.result.attempt.elapsedTimeSec).toBeGreaterThanOrEqual(90)
+    expect(resumed.body.data.result.attempt.elapsedTimeSec).toBeLessThan(93)
+    expect(resumed.body.data.result.attempt.activeSince).not.toBeNull()
+    // The running segment started 40 s ago (server time), then the game screen closed.
+    await prisma.puzzleAttempt.update({ where: { id: payload.attemptId }, data: { activeSince: new Date(Date.now() - 40_000), lastEventAt: new Date(Date.now() - 10_000) } })
+    const pauseId = randomUUID()
+    const paused = await timing('pause', pauseId)
+    expect(paused.status).toBe(200)
+    expect(paused.body.data.result.attempt).toMatchObject({ timingMode: 'ACTIVE', activeSince: null })
+    const banked = paused.body.data.result.attempt.elapsedTimeSec
+    expect(banked).toBeGreaterThanOrEqual(130)
+    expect(banked).toBeLessThan(135)
+    expect((await timing('pause', pauseId)).body.data).toEqual(paused.body.data)
+    expect((await prisma.puzzleAttempt.findUniqueOrThrow({ where: { id: payload.attemptId } })).elapsedTimeSec).toBe(banked)
+    // The board revision is untouched, so the client's next autosave keeps its base.
+    const state = initial.result.progress.currentState
+    const saved = await command('progress', { ...payload, progress: { ...state, updatedAt: new Date(Date.now() + 1_000).toISOString() } }, initial.revision)
+    expect(saved.status).toBe(200)
+    // An installed 1.2 client gets the old attempt shape; the move credits only the ~0 s since the pause.
+    expect(saved.body.data.result.progress.currentAttempt).not.toHaveProperty('timingMode')
+    expect(saved.body.data.result.progress.currentAttempt.elapsedTimeSec).toBeGreaterThanOrEqual(banked)
+    expect(saved.body.data.result.progress.currentAttempt.elapsedTimeSec).toBeLessThan(banked + 3)
   })
 
   it('shares revision CAS with web cookie writers; legacy revisionless writes cannot overwrite a native board', async () => {

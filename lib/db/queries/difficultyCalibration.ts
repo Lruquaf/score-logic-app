@@ -155,11 +155,13 @@ async function readDifficultySamples(
       COALESCE(SUM(a."submissionCount") FILTER (
         WHERE a."calibrationOutcome" IN ('SOLVED', 'REVEALED', 'ABANDONED', 'STALE')
       ), 0) AS "totalSubmissionCount",
+      -- Solve-time percentiles stay on wall-clock attempts until active-play
+      -- (ACTIVE timing) data is large enough to be calibrated on its own.
       percentile_cont(0.5) WITHIN GROUP (ORDER BY a."elapsedTimeSec") FILTER (
-        WHERE a."calibrationOutcome" = 'SOLVED'
+        WHERE a."calibrationOutcome" = 'SOLVED' AND a."timingMode" = 'WALL'
       ) AS "medianSolveTimeSec",
       percentile_cont(0.75) WITHIN GROUP (ORDER BY a."elapsedTimeSec") FILTER (
-        WHERE a."calibrationOutcome" = 'SOLVED'
+        WHERE a."calibrationOutcome" = 'SOLVED' AND a."timingMode" = 'WALL'
       ) AS "p75SolveTimeSec"
     FROM "puzzles" p
     LEFT JOIN "calibrationAttempts" a ON a."puzzleId" = p."id"

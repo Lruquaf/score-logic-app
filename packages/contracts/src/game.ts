@@ -14,6 +14,7 @@ export const hintTypeSchema = z.literal('reveal')
 export const matchOutcomeSchema = z.enum(['HOME_WIN', 'DRAW', 'AWAY_WIN'])
 export const progressStatusSchema = z.enum(['IN_PROGRESS', 'COMPLETED', 'ABANDONED'])
 export const scoreSchema = z.number().int().min(0).max(20)
+export const attemptTimingModeSchema = z.enum(['WALL', 'ACTIVE'])
 
 export const teamSchema = z.object({
   id: identifierSchema, code: z.string().min(2).max(5), nameEn: z.string().min(1),
@@ -77,7 +78,13 @@ export const puzzleAttemptSummarySchema = z.object({
   status: z.enum(['ACTIVE', 'SOLVED', 'REVEALED', 'ABANDONED']),
   startedAt: isoDateTimeSchema, completedAt: isoDateTimeSchema.nullable(),
   elapsedTimeSec: elapsedTimeSchema, hintsUsed: z.number().int().min(0), hintTypes: hintTypesSchema,
-  answerRevealedAt: isoDateTimeSchema.nullable(), submissionCount: z.number().int().min(0)
+  answerRevealedAt: isoDateTimeSchema.nullable(), submissionCount: z.number().int().min(0),
+  // Present only after a client opted the attempt into server-measured active
+  // play time. elapsedTimeSec is the value at meta.serverTime; a non-null
+  // activeSince means the segment is running and may be ticked locally.
+  timingMode: attemptTimingModeSchema.optional(), activeSince: isoDateTimeSchema.nullable().optional(),
+  // Contract 1.4: stars-v1 result, 1-3 once solved and null otherwise.
+  stars: z.number().int().min(1).max(3).nullable().optional()
 }).strict()
 export const puzzleProgressEnvelopeSchema = z.object({
   puzzleId: puzzleIdSchema, revision: revisionSchema.default(0), status: progressStatusSchema,
@@ -87,7 +94,9 @@ export const puzzleProgressEnvelopeSchema = z.object({
   currentState: puzzleProgressStateSchema.nullable(),
   currentAttempt: puzzleAttemptSummarySchema.nullable().optional(),
   firstAttempt: puzzleAttemptSummarySchema.nullable().optional(),
-  bestAttempt: puzzleAttemptSummarySchema.nullable().optional()
+  bestAttempt: puzzleAttemptSummarySchema.nullable().optional(),
+  // Contract 1.4: highest stars of the player's solved attempts, 0 when none.
+  bestStars: z.number().int().min(0).max(3).optional()
 }).strict()
 export const puzzleDataSchema = z.object({ puzzle: puzzlePublicSchema, progress: puzzleProgressEnvelopeSchema.nullable() })
 export const puzzleResponseSchema = successEnvelopeSchema(puzzleDataSchema)
@@ -119,6 +128,7 @@ export const userProgressItemSchema = z.object({
   puzzleId: puzzleIdSchema, status: progressStatusSchema, attempts: z.number().int().min(0),
   hintsUsed: z.number().int().min(0), answerRevealed: z.boolean(), answerRevealedAt: isoDateTimeSchema.nullable(),
   timeTakenSec: elapsedTimeSchema.nullable(), completedAt: isoDateTimeSchema.nullable(), updatedAt: isoDateTimeSchema,
+  bestStars: z.number().int().min(0).max(3).optional(),
   puzzle: z.object({
     id: puzzleIdSchema, contentKey: identifierSchema, mode: puzzleModeSchema, difficulty: difficultySchema,
     dailyDate: businessDateSchema.nullable(), campaignOrder: z.number().int().min(1).nullable(),

@@ -23,6 +23,7 @@ function attempt(
     answerRevealedAt: null,
     submissionCount: 0,
     currentState: null,
+    stars: null,
     ...rest
   }
 }

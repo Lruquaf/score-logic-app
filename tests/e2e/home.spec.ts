@@ -73,6 +73,71 @@ test('campaign puzzle opens in the playable workspace', async ({ page }) => {
   await expect(page.getByText('10/12 cells fixed')).toBeVisible()
 })
 
+/** Holds every autosave PUT after the first one, until `release` is called. */
+async function holdLaterAutosaves(page: import('@playwright/test').Page) {
+  const held: import('@playwright/test').Route[] = []
+  let hold = false
+  let markHeld!: () => void
+  const saveHeld = new Promise<void>((resolve) => { markHeld = resolve })
+  await page.route('**/api/puzzles/*/progress', async (route) => {
+    if (!hold || route.request().method() !== 'PUT') return route.continue()
+    held.push(route)
+    markHeld()
+  })
+  return {
+    start: () => { hold = true },
+    saveHeld,
+    release: async () => {
+      hold = false
+      await Promise.all(held.map((route) => route.continue()))
+    }
+  }
+}
+
+async function openCampaignBoardAfterInitialSave(page: import('@playwright/test').Page) {
+  const initialSave = page.waitForResponse((r) => r.url().endsWith('/progress') && r.request().method() === 'PUT')
+  await page.goto('/puzzles/ckscorepuzzlecamp000000001')
+  await initialSave
+  await expect(page.getByRole('button', { name: 'Analyze board' })).toBeEnabled()
+}
+
+test('Analyze Board keeps its snapshot while an autosave is in flight', async ({ page }) => {
+  const saves = await holdLaterAutosaves(page)
+  await openCampaignBoardAfterInitialSave(page)
+
+  saves.start()
+  await page.locator('input[type="number"]:not([readonly])').first().fill('1')
+  await saves.saveHeld
+  // Filling scrolls the board; on phones the sticky header would then cover the button.
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('button', { name: 'Analyze board' }).click()
+  await expect(page.getByRole('heading', { name: 'Board Analysis' })).toBeVisible()
+  await expect(page.getByText('11/12 cells fixed')).toBeVisible()
+
+  await saves.release()
+  await expect(page.getByRole('heading', { name: 'Board Analysis' })).toBeVisible()
+})
+
+test('a Hint tap during an autosave opens the dialog and waits for the save', async ({ page }) => {
+  const saves = await holdLaterAutosaves(page)
+  await openCampaignBoardAfterInitialSave(page)
+
+  saves.start()
+  await page.locator('input[type="number"]:not([readonly])').first().fill('1')
+  await saves.saveHeld
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('button', { name: 'Hint', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Hint', exact: true })
+  const useHint = dialog.getByRole('button', { name: 'Use 1 hint' })
+  await expect(useHint).toBeDisabled()
+
+  await saves.release()
+  await expect(useHint).toBeEnabled()
+  await useHint.click()
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('status').filter({ hasText: 'Hint:' })).toBeVisible()
+})
+
 test('campaign API opens each pack at level one and blocks direct level skips', async ({ request }) => {
   const beginnerLevelOne = await request.get('/api/puzzles/ckscorepuzzlecamp000000001')
   const easyLevelOne = await request.get('/api/puzzles/ckscorepuzzlecamp000000031')

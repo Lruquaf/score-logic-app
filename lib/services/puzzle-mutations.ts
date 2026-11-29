@@ -10,7 +10,7 @@ import { prisma } from '@/lib/db/prisma'
 import { acquireUserIdentityLocks } from '@/lib/db/queries/identity'
 import { getPuzzleProgress } from '@/lib/db/queries/progress'
 
-export type PuzzleCommandType = 'attempt' | 'progress' | 'hint' | 'submit' | 'reveal'
+export type PuzzleCommandType = 'attempt' | 'progress' | 'hint' | 'submit' | 'reveal' | 'resume' | 'pause'
 export interface CanonicalCommandReceipt {
   commandId: string
   revision: number
@@ -91,8 +91,14 @@ export async function findCommandReceipt(userId: string, puzzleId: string, comma
   return storedResponse(record.response)?.command ?? null
 }
 
-/** One DB transaction owns CAS, all domain writes and the durable command receipt. */
-export async function runPuzzleMutation<T>(userId: string, puzzleId: string, operation: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+/**
+ * One DB transaction owns CAS, all domain writes and the durable command receipt.
+ * `preserveRevision` is for attempt timing (resume/pause): it changes no board
+ * state, so it neither checks nor consumes the progress revision. Otherwise a
+ * pause racing an in-flight autosave, or another device's heartbeat, would turn
+ * the next board save into a 409 conflict. The command receipt is still durable.
+ */
+export async function runPuzzleMutation<T>(userId: string, puzzleId: string, operation: (tx: Prisma.TransactionClient) => Promise<T>, options: { preserveRevision?: boolean } = {}): Promise<T> {
   const scope = scopes.getStore()
   return prisma.$transaction(async tx => {
     await acquireUserIdentityLocks([userId], tx)
@@ -118,13 +124,13 @@ export async function runPuzzleMutation<T>(userId: string, puzzleId: string, ope
     const previous = await tx.userPuzzleProgress.findUnique({ where: { userId_puzzleId: { userId, puzzleId } }, select: { revision: true, requiresRevision: true } })
     const actualRevision = previous?.revision ?? 0
     const expectedRevision = scope?.baseRevision ?? null
-    if (scope && (expectedRevision !== null && expectedRevision !== actualRevision || expectedRevision === null && previous?.requiresRevision)) {
+    if (scope && !options.preserveRevision && (expectedRevision !== null && expectedRevision !== actualRevision || expectedRevision === null && previous?.requiresRevision)) {
       const progress = await getPuzzleProgress(userId, puzzleId, tx)
       scope.progress = progress
       throw new PuzzleMutationConflict(expectedRevision === null ? 'REVISION_REQUIRED' : 'REVISION_CONFLICT', { expectedRevision, actualRevision, progress })
     }
     const value = await operation(tx)
-    await tx.userPuzzleProgress.update({
+    if (!options.preserveRevision) await tx.userPuzzleProgress.update({
       where: { userId_puzzleId: { userId, puzzleId } },
       data: { revision: { increment: 1 }, ...(scope?.command?.native ? { requiresRevision: true } : {}) }
     })
@@ -135,7 +141,7 @@ export async function runPuzzleMutation<T>(userId: string, puzzleId: string, ope
     const canonicalValue = 'currentState' in object && object.puzzleId === puzzleId ? progress
       : 'progress' in object || 'hint' in object ? { ...object, progress } : value
     if (scope?.command) {
-      const result = scope.command.type === 'attempt' ? { attempt: value, progress }
+      const result = ['attempt', 'resume', 'pause'].includes(scope.command.type) ? { attempt: value, progress }
         : scope.command.type === 'progress' ? { progress }
         : { ...object, ...scope.presentation, progress }
       const receipt = { commandId: scope.command.commandId, revision: progress.revision ?? 0, result }

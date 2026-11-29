@@ -11,10 +11,11 @@ import {
   acquireAttemptLock,
   appendAttemptEvent,
   AttemptUnavailableError,
-  authoritativeElapsedTimeSec,
+  attemptActivityTiming,
   getOwnedAttempt,
   mapAttemptProgressState,
-  mapPuzzleAttemptSummary
+  mapPuzzleAttemptSummary,
+  puzzleAttemptSummarySelect
 } from '@/lib/db/queries/attempts'
 import { acquireUserIdentityLocks } from '@/lib/db/queries/identity'
 import { getPuzzlePrivateById } from '@/lib/db/queries/puzzles'
@@ -149,7 +150,8 @@ async function handle(
       }
 
       const now = new Date()
-      const elapsedTimeSec = authoritativeElapsedTimeSec(attempt, now)
+      const timing = attemptActivityTiming(attempt, now)
+      const elapsedTimeSec = timing.elapsedTimeSec
       const changed = Boolean(hint.revealedCell && hint.revealedScore !== undefined)
       const hintsUsed = attempt.hintsUsed + Number(changed)
       const hintTypes = [
@@ -179,22 +181,11 @@ async function handle(
         data: {
           hintsUsed,
           hintTypes,
-          elapsedTimeSec,
+          ...timing,
           lastEventAt: now,
           currentState: currentState as unknown as Prisma.InputJsonValue
         },
-        select: {
-          id: true,
-          kind: true,
-          status: true,
-          startedAt: true,
-          completedAt: true,
-          elapsedTimeSec: true,
-          hintsUsed: true,
-          hintTypes: true,
-          answerRevealedAt: true,
-          submissionCount: true
-        }
+        select: puzzleAttemptSummarySelect
       })
       const progress = await getPuzzleProgress(userId, puzzleId, tx)
       await upsertPuzzleProgress(

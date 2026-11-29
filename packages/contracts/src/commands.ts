@@ -36,13 +36,20 @@ export const revealPayloadSchema = z.object({
   attemptId: attemptIdSchema, elapsedTimeSec: elapsedTimeSchema.optional(),
   currentInputs: inputsSchema.default({}), currentOutcomes: outcomesSchema.default({}), ...assistanceSnapshot
 }).strict()
+// Active play time: the server measures it; the client only says the game
+// screen opened/stayed open (resume, also the 60 s heartbeat) or closed (pause).
+// No client time is accepted. baseRevision is required for envelope uniformity
+// but is not checked or consumed: timing never changes the board revision.
+export const attemptTimingPayloadSchema = z.object({ attemptId: attemptIdSchema }).strict()
 export const commandBaseSchema = z.object({ commandId: commandIdSchema, baseRevision: revisionSchema })
 export const puzzleCommandSchema = z.discriminatedUnion('type', [
   commandBaseSchema.extend({ type: z.literal('attempt'), payload: attemptPayloadSchema }).strict(),
   commandBaseSchema.extend({ type: z.literal('progress'), payload: progressPayloadSchema }).strict(),
   commandBaseSchema.extend({ type: z.literal('hint'), payload: hintPayloadSchema }).strict(),
   commandBaseSchema.extend({ type: z.literal('submit'), payload: submitPayloadSchema }).strict(),
-  commandBaseSchema.extend({ type: z.literal('reveal'), payload: revealPayloadSchema }).strict()
+  commandBaseSchema.extend({ type: z.literal('reveal'), payload: revealPayloadSchema }).strict(),
+  commandBaseSchema.extend({ type: z.literal('resume'), payload: attemptTimingPayloadSchema }).strict(),
+  commandBaseSchema.extend({ type: z.literal('pause'), payload: attemptTimingPayloadSchema }).strict()
 ])
 export const hintResultSchema = z.object({
   type: hintTypeSchema, message: z.string(), targetMatchId: identifierSchema.optional(),

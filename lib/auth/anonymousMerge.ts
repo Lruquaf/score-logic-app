@@ -231,7 +231,8 @@ async function abandonConflictingActiveAttempts(
           status: AttemptStatus.ABANDONED,
           completedAt: now,
           lastEventAt: now,
-          elapsedTimeSec
+          elapsedTimeSec,
+          activeSince: null
         }
       })
       await appendAttemptEvent(

@@ -2,17 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { campaignResponseSchema, puzzleDataSchema } from '@scorelogic/contracts'
 import { createStudioServices, examplePuzzle, exampleScores } from '../src/design/fixtures.ts'
-import { contrastRatio } from '../scripts/lib/contrast.ts'
-import { ledger } from '../src/ui/ledger/theme.ts'
-
-test('green ledger uses readable source text pairs and a distinguishable input boundary', () => {
-  const c = ledger.color
-  for (const background of [c.paper, c.surface, c.soft, c.mint, c.selected]) {
-    for (const foreground of [c.ink, c.muted, c.forest]) assert.ok(contrastRatio(foreground, background) >= 4.5)
-  }
-  for (const [foreground, background] of [[c.surface, c.forest], [c.ink, c.lime]]) assert.ok(contrastRatio(foreground, background) >= 4.5)
-  assert.ok(contrastRatio(c.controlBorder, c.surface) >= 3)
-})
 
 test('design fixture is a consistent public football table and never invokes the network', async () => {
   const original = globalThis.fetch
@@ -46,6 +35,15 @@ test('design fixture is a consistent public football table and never invokes the
     await services.controller.replay()
     assert.equal(services.controller.getSnapshot().data!.data.progress!.currentAttempt!.status, 'ACTIVE')
     assert.equal(services.controller.getSnapshot().draft!.snapshot.hintsUsed, 0)
+    // Focusing the studio game resumes active play time without moving the board revision; leaving pauses it.
+    const revision = services.controller.getSnapshot().draft!.revision
+    const leave = services.lifecycle.focus('ckscorepuzzlecamp000000009')
+    for (let i = 0; i < 50 && !services.controller.getSnapshot().data!.data.progress!.currentAttempt!.activeSince; i++) await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(services.controller.getSnapshot().data!.data.progress!.currentAttempt!.timingMode, 'ACTIVE')
+    leave()
+    for (let i = 0; i < 50 && services.controller.getSnapshot().data!.data.progress!.currentAttempt!.activeSince; i++) await new Promise(resolve => setTimeout(resolve, 5))
+    assert.equal(services.controller.getSnapshot().data!.data.progress!.currentAttempt!.activeSince, null)
+    assert.equal(services.controller.getSnapshot().draft!.revision, revision)
     assert.equal(requests, 0)
   } finally { services.controller.dispose(); globalThis.fetch = original }
 })

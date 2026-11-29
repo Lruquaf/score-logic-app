@@ -27,6 +27,18 @@ function buildProgressRecord(overrides: Partial<UserPuzzleProgressRecord> = {}):
 }
 
 describe('progress mapper', () => {
+  it('keeps bestStars and attempt stars through the envelope schema', () => {
+    const attempt = {
+      id: '00000000-0000-4000-8000-0000000000a1', kind: 'REPLAY' as const, status: 'SOLVED' as const,
+      startedAt: new Date('2026-11-29T10:00:00.000Z'), lastEventAt: new Date('2026-11-29T10:02:00.000Z'),
+      completedAt: new Date('2026-11-29T10:02:00.000Z'), elapsedTimeSec: 120, timingMode: 'WALL' as const, activeSince: null,
+      hintsUsed: 3, hintTypes: ['reveal'], answerRevealedAt: null, submissionCount: 1, stars: 1
+    }
+    const envelope = mapUserPuzzleProgressRecord(buildProgressRecord({ bestStars: 3, currentAttempt: attempt }))
+    expect(envelope.bestStars).toBe(3)
+    expect(envelope.currentAttempt?.stars).toBe(1)
+  })
+
   it('maps a progress record to an envelope', () => {
     const envelope = mapUserPuzzleProgressRecord(buildProgressRecord())
 

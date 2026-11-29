@@ -1,3 +1,4 @@
+import { formatDuration } from './puzzle.ts'
 export type NavigationIntent = { tab: 'Home' | 'Daily' | 'Campaign' | 'Stats' } | { target: string }
 export function validIntent(value: unknown): value is NavigationIntent {
   if (!value || typeof value !== 'object') return false
@@ -5,7 +6,7 @@ export function validIntent(value: unknown): value is NavigationIntent {
   return typeof entry.tab === 'string' && ['Home', 'Daily', 'Campaign', 'Stats'].includes(entry.tab) || typeof entry.target === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(entry.target)
 }
 export const packOrder = ['BEGINNER', 'EASY', 'MEDIUM', 'HARD', 'EXPERT'] as const
-export function duration(value: number | null) { return value === null ? '—' : `${Math.floor(value / 60).toString().padStart(2, '0')}:${(value % 60).toString().padStart(2, '0')}` }
+export function duration(value: number | null) { return value === null ? '—' : formatDuration(value) }
 
 export function campaignNeighbors<T extends { id: string; campaignOrder: number }>(catalog: T[], puzzleId: string) {
   const ordered = [...catalog].sort((a, b) => a.campaignOrder - b.campaignOrder)
