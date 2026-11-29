@@ -39,6 +39,7 @@ import {
   RATE_LIMIT_RULES
 } from '@/lib/security/rate-limit'
 import { buildProgressState } from '@/lib/utils/progress-state'
+import { applyLockedInputs } from '@/lib/services/puzzle-handlers/locked-inputs'
 import { starsFor } from '@/lib/puzzles/stars'
 import {
   idempotencyKeySchema,
@@ -106,26 +107,39 @@ async function handle(
       )
     }
 
-    const inputMap = toScoreMap(completedInputPayload(body.inputs))
-    const validation = validateSolveAnySolution(
-      puzzle.standings,
-      puzzle.matches,
-      inputMap,
-      puzzle.allSolutions
-    )
-    const isCorrect = validation.isCorrect
     const contentKey = buildPuzzleContentKey(puzzle)
-    const feedback = buildSubmitFeedback({
-      puzzle,
-      userInputs: inputMap,
-      isCorrect,
-      violations: validation.violations
-    })
-
-    setMutationPresentation({ isCorrect, violations: isCorrect ? [] : validation.violations, feedback })
     const transactionResult = await runPuzzleMutation(userId, puzzleId, async (tx) => {
       await acquireUserIdentityLocks([userId], tx)
       await acquirePuzzleSubmissionLock(userId, contentKey, tx)
+      // Validate the board with server-owned given and hint scores, read under the submission lock.
+      const saved = await getOwnedAttempt(
+        { attemptId: body.attemptId, userId, puzzleId, requireActive: false },
+        tx
+      ).catch((error: unknown) => {
+        if (error instanceof AttemptUnavailableError) return null
+        throw error
+      })
+      const inputs = applyLockedInputs(
+        body.inputs,
+        puzzle.initialRevealedMatches,
+        saved ? mapAttemptProgressState(saved) : null
+      )
+      const inputMap = toScoreMap(completedInputPayload(inputs))
+      const validation = validateSolveAnySolution(
+        puzzle.standings,
+        puzzle.matches,
+        inputMap,
+        puzzle.allSolutions
+      )
+      const isCorrect = validation.isCorrect
+      const violations = isCorrect ? [] : validation.violations
+      const feedback = buildSubmitFeedback({
+        puzzle,
+        userInputs: inputMap,
+        isCorrect,
+        violations: validation.violations
+      })
+      setMutationPresentation({ isCorrect, violations, feedback })
       const submission = await registerPuzzleSubmission(
         {
           userId,
@@ -150,14 +164,16 @@ async function handle(
         return {
           progress: snapshot.data,
           isFirstCompletion: submission.isFirstCompletion,
-          idempotencyReplayed: true
+          idempotencyReplayed: true,
+          isCorrect,
+          violations,
+          feedback
         }
       }
 
-      const attempt = await getOwnedAttempt(
-        { attemptId: body.attemptId, userId, puzzleId },
-        tx
-      )
+      if (!saved) throw new AttemptUnavailableError('ATTEMPT_NOT_FOUND')
+      if (saved.status !== AttemptStatus.ACTIVE) throw new AttemptUnavailableError('ATTEMPT_TERMINAL')
+      const attempt = saved
       if (attempt.answerRevealedAt) {
         throw new AttemptUnavailableError('ATTEMPT_TERMINAL')
       }
@@ -171,7 +187,7 @@ async function handle(
       )
       const currentState = buildProgressState({
         puzzleId,
-        inputs: body.inputs,
+        inputs,
         outcomes: body.outcomes,
         notes: body.notes,
         completedMatchIds: body.completedMatchIds,
@@ -319,15 +335,19 @@ async function handle(
       return {
         progress,
         isFirstCompletion,
-        idempotencyReplayed: false
+        idempotencyReplayed: false,
+        isCorrect,
+        violations,
+        feedback
       }
     })
 
+    const { isCorrect, violations, feedback } = transactionResult
     const response = jsonResponse({
       isCorrect,
       isFirstCompletion: transactionResult.isFirstCompletion,
       idempotencyReplayed: transactionResult.idempotencyReplayed,
-      violations: isCorrect ? [] : validation.violations,
+      violations,
       feedback,
       progress: transactionResult.progress
     })
