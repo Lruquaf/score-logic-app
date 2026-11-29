@@ -8,9 +8,17 @@ import { ScreenHeader } from '../ScreenHeader.tsx'
 import { Field } from './Field.tsx'
 import { usernameHint, usernameTone, useUsernameCheck } from './useUsernameCheck.ts'
 
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "6 Dec 2026" in the device's time zone. */
+const dayMonthYear = (iso: string) => { const date = new Date(iso); return `${date.getDate()} ${months[date.getMonth()]} ${date.getFullYear()}` }
+
 /** Server refusal copy, shared with the sign-up form. */
 export function usernameErrorMessage(error: unknown) {
   if (error instanceof ApiError && error.code === 'USERNAME_TAKEN') return 'This username is taken.'
+  if (error instanceof ApiError && error.code === 'USERNAME_CHANGE_TOO_SOON') {
+    const retryAt = (error.details as { retryAt?: unknown } | undefined)?.retryAt
+    return typeof retryAt === 'string' && !Number.isNaN(Date.parse(retryAt)) ? `You can change your username again on ${dayMonthYear(retryAt)}.` : 'You can change your username once every 7 days.'
+  }
   const reason = error instanceof ApiError ? (error.details as { reason?: string } | undefined)?.reason : undefined
   if (reason === 'RESERVED') return 'This username is not allowed.'
   if (reason === 'INVALID') return 'Use 3–20 letters, numbers or _.'

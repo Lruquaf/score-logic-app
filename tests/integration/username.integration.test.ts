@@ -107,6 +107,32 @@ describe('usernames (PostgreSQL)', () => {
     expect(current.body.data.user.username).toBe(name)
   })
 
+  it('lets an account fix its name once, then waits 7 days between changes; a case-only change is always allowed', async () => {
+    const owner = await register({ username: `First_${suffix()}` })
+    const token = owner.body.data.session.accessToken, id = owner.body.data.user.id
+    const second = `Second_${suffix()}`
+    expect((await change(token, second)).status).toBe(200)
+    const tooSoon = await change(token, `Third_${suffix()}`)
+    expect(tooSoon.status).toBe(409)
+    expect(tooSoon.body.error.code).toBe('USERNAME_CHANGE_TOO_SOON')
+    expect(tooSoon.body.error.details.reason).toBe('COOLDOWN')
+    const retryAt = Date.parse(tooSoon.body.error.details.retryAt)
+    expect(retryAt - Date.now()).toBeGreaterThan(6.9 * 86_400_000)
+    expect(retryAt - Date.now()).toBeLessThanOrEqual(7 * 86_400_000)
+    expect((await change(token, second.toUpperCase())).status).toBe(200)
+    await prisma.user.update({ where: { id }, data: { usernameChangedAt: new Date(Date.now() - 7 * 86_400_000 - 1_000) } })
+    const later = await change(token, `Later_${suffix()}`)
+    expect(later.status).toBe(200)
+  })
+
+  it('lets an account without a name choose one at any time, and that first choice starts no wait', async () => {
+    const owner = await register({})
+    const token = owner.body.data.session.accessToken
+    expect((await change(token, `Chosen_${suffix()}`)).status).toBe(200)
+    expect((await change(token, `Fixed_${suffix()}`)).status).toBe(200)
+    expect((await change(token, `Again_${suffix()}`)).status).toBe(409)
+  })
+
   it('frees the username when the account is deleted', async () => {
     const name = `Gone_${suffix()}`
     const owner = await register({ username: name })

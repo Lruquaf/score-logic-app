@@ -21,10 +21,17 @@ export const BLOCKED_FRAGMENTS: readonly string[] = [
   'orospu', 'amcik', 'yarrak', 'pezevenk', 'siktir', 'gotveren'
 ]
 
+/**
+ * Real words and places that contain a blocked fragment by accident (the "Scunthorpe problem"). They are removed from
+ * the key before the fragment check, so `Scunthorpe_Fan` passes while `scunthorpe_<fragment>` is still caught.
+ */
+export const INNOCENT_WORDS: readonly string[] = ['scunthorpe', 'shiitake', 'shitake']
+
 export function checkUsernameFormat(raw: string): { ok: true; username: string; key: string } | { ok: false; reason: 'INVALID' | 'RESERVED' } {
   const parsed = usernameSchema.safeParse(raw)
   if (!parsed.success) return { ok: false, reason: 'INVALID' }
   const username = parsed.data, key = username.toLowerCase()
-  if (RESERVED_USERNAMES.has(key) || BLOCKED_FRAGMENTS.some(fragment => key.includes(fragment))) return { ok: false, reason: 'RESERVED' }
+  const scanned = INNOCENT_WORDS.reduce((text, word) => text.split(word).join('_'), key)
+  if (RESERVED_USERNAMES.has(key) || BLOCKED_FRAGMENTS.some(fragment => scanned.includes(fragment))) return { ok: false, reason: 'RESERVED' }
   return { ok: true, username, key }
 }

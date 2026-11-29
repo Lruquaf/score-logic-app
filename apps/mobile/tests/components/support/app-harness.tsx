@@ -46,6 +46,7 @@ export async function openApp(options: Options = {}) {
       if (request?.method === 'POST') {
         const body = JSON.parse(String(request.body)); usernameBodies.push(body)
         if (takenNames.has(String(body.username).toLowerCase())) return json({ error: { code: 'USERNAME_TAKEN', message: 'This username is taken.', details: { reason: 'TAKEN' } } }, 409)
+        if (String(body.username).toLowerCase() === 'too_soon') return json({ error: { code: 'USERNAME_CHANGE_TOO_SOON', message: 'You can change your username once every 7 days.', details: { reason: 'COOLDOWN', retryAt: '2026-12-06T10:00:00.000Z' } } }, 409)
         user = { ...user, user: { ...user.user, username: body.username } }
         await saved.set('session', user)
         return json(envelope({ user: user.user }))

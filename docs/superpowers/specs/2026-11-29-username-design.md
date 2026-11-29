@@ -19,6 +19,7 @@ Hesap sahibi oyuncular e-posta yerine benzersiz bir kullanıcı adıyla görüns
 
 **Değiştirme ve gösterim**
 - Hesap ekranından değiştirilebilir. Eski ad hemen serbest kalır. Geçmiş kayıtlar oyuncuyu `userId` ile tuttuğu için bozulmaz.
+- Mevcut bir adı başka bir adla değiştirmek 7 günde bir yapılabilir (kullanıcı kararı, 2026-11-30). İlk seçim ve yalnız büyük/küçük harf değişikliği serbesttir; kayıttan sonraki ilk değişiklik de serbesttir, böylece yazım hatası hemen düzeltilebilir.
 - Hesap kartında e-posta yerine `@ad` görünür; avatar adın ilk harfini gösterir. E-posta yalnızca giriş için kalır.
 - Misafirler ad seçmez.
 
@@ -164,7 +165,8 @@ Hesap sahibi oyuncular e-posta yerine benzersiz bir kullanıcı adıyla görüns
 - Ayrılmış ve engelli liste yalnız sunucuda tutulur. İstemci yalnızca biçimi kontrol eder, gerisini sunucudan sorar.
 - Adı olmayan hesapta seçme ekranı "Not now" ile atlanabilir ve her açılışta bir kez gelir.
 - Availability ucu misafir oturumlara açık ve rate limitli.
-- Ad değiştirme sıklığına sınır yok.
+- Ad değiştirme sıklığı: başta sınırsızdı; incelemeden sonra kullanıcı 7 günlük bekleme seçti (`User.usernameChangedAt`, `409 USERNAME_CHANGE_TOO_SOON`).
+- Engelli parça kontrolünden önce `scunthorpe` gibi masum kelimeler anahtardan çıkarılır.
 
 ## Builder'a bırakılanlar
 

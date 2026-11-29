@@ -177,6 +177,8 @@ model User {
   username      String?
   /// Lower-case key that makes usernames unique regardless of case.
   usernameKey   String?   @unique
+  /// Last time an existing username was replaced; a 7-day wait applies from here. Choosing a first name never sets it.
+  usernameChangedAt DateTime?
   isAnonymous   Boolean   @default(false)
   nativeGuest   Boolean   @default(false)
   createdAt     DateTime  @default(now())

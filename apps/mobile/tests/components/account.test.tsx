@@ -277,3 +277,15 @@ test('an unseen tutorial comes first; the username prompt follows once it is clo
     expect(await screen.findByTestId('username-screen')).toBeOnTheScreen()
   } finally { await h.close() }
 })
+
+test('a second change within 7 days explains when the username can change again', async () => {
+  const h = await openApp({ signedIn: true })
+  try {
+    await openAccount()
+    await userEvent.press(screen.getByRole('button', { name: 'Change username' }))
+    await fireEvent.changeText(await screen.findByLabelText('Username'), 'Too_Soon')
+    await userEvent.press(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/^You can change your username again on \d{1,2} Dec 2026\.$/)).toBeVisible()
+    expect(screen.getByTestId('username-screen')).toBeVisible()
+  } finally { await h.close() }
+})

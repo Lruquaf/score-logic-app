@@ -24,4 +24,11 @@ describe('username rules', () => {
     expect(usernameSchema.safeParse(' Star_Player ').data).toBe('Star_Player')
     expect(usernameSchema.safeParse('ab').success).toBe(false)
   })
+
+  it('does not block innocent names that happen to contain a blocked fragment', () => {
+    expect(checkUsernameFormat('Scunthorpe_Fan')).toEqual({ ok: true, username: 'Scunthorpe_Fan', key: 'scunthorpe_fan' })
+    expect(checkUsernameFormat('SCUNTHORPE')).toMatchObject({ ok: true })
+    expect(checkUsernameFormat('cunt_99')).toEqual({ ok: false, reason: 'RESERVED' })
+    expect(checkUsernameFormat('scunthorpe_cunt')).toEqual({ ok: false, reason: 'RESERVED' })
+  })
 })
