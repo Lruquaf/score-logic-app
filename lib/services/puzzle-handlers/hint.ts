@@ -32,6 +32,7 @@ import {
   RATE_LIMIT_RULES
 } from '@/lib/security/rate-limit'
 import { buildProgressState } from '@/lib/utils/progress-state'
+import { applyLockedInputs } from '@/lib/services/puzzle-handlers/locked-inputs'
 import { hintRequestSchema, puzzleIdSchema } from '@/lib/validations'
 
 class HintStateChangedError extends Error {}
@@ -109,25 +110,19 @@ async function handle(
       }
 
       const previous = mapAttemptProgressState(attempt)
-      const nextInputs: Record<string, ScoreInput> = {
-        ...(previous?.inputs ?? {}),
-        ...body.currentInputs
-      }
       const nextOutcomes: Record<string, MatchOutcome | null> = {
         ...(previous?.outcomes ?? {}),
         ...body.currentOutcomes
       }
       const revealedCells = normalizeRevealedCells(previous?.revealedCells ?? [])
-      const givenCells = puzzle.initialRevealedMatches.flatMap((match) => {
-        nextInputs[match.id] = { home: match.homeScore, away: match.awayScore }
-        return [{ matchId: match.id, side: 'home' as const }, { matchId: match.id, side: 'away' as const }]
-      })
+      const givenCells = puzzle.initialRevealedMatches.flatMap((match) =>
+        [{ matchId: match.id, side: 'home' as const }, { matchId: match.id, side: 'away' as const }])
       // Client snapshots may be stale or edited: server-owned reveals win.
-      for (const cell of revealedCells) {
-        const value = previous?.inputs[cell.matchId]?.[cell.side]
-        if (value === undefined || value === null) throw new Error('A revealed score is missing from the saved attempt.')
-        nextInputs[cell.matchId] = { ...(nextInputs[cell.matchId] ?? { home: null, away: null }), [cell.side]: value }
-      }
+      const nextInputs: Record<string, ScoreInput> = applyLockedInputs(
+        { ...(previous?.inputs ?? {}), ...body.currentInputs },
+        puzzle.initialRevealedMatches,
+        previous && { ...previous, revealedCells }
+      )
       const hint = generateHint({
         matches: puzzle.matches,
         userInputs: nextInputs,

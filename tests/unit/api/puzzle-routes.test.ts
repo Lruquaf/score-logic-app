@@ -538,6 +538,46 @@ describe('puzzle API routes', () => {
     expect('solution' in json).toBe(false)
   })
 
+  it('evaluates a submit with the server given score, not an altered client value', async () => {
+    const { ensureRequestUser } = await import('@/lib/auth/anonymous')
+    const { getPuzzlePrivateById } = await import('@/lib/db/queries/puzzles')
+    const { getPuzzleProgress, upsertPuzzleProgress } = await import('@/lib/db/queries/progress')
+    const { POST } = await import('@/app/api/puzzles/[id]/submit/route')
+    const [given] = sampleDailyPuzzlePrivate.solution
+
+    vi.mocked(ensureRequestUser).mockResolvedValue({ userId: 'user-1', isAnonymous: true })
+    vi.mocked(getPuzzlePrivateById).mockResolvedValue({
+      ...sampleDailyPuzzlePrivate,
+      initialRevealedMatches: [given],
+      allSolutions: [sampleDailyPuzzlePrivate.solution]
+    })
+    vi.mocked(getPuzzleProgress).mockResolvedValue(sampleProgressEnvelope)
+    vi.mocked(upsertPuzzleProgress).mockResolvedValue(sampleProgressEnvelope)
+
+    const inputs = Object.fromEntries(
+      sampleDailyPuzzlePrivate.solution.map((match) => [match.id, { home: match.homeScore, away: match.awayScore }])
+    )
+    inputs[given.id] = { home: given.homeScore + 1, away: given.awayScore + 1 }
+
+    const response = await POST(new NextRequest(`http://localhost/api/puzzles/${sampleDailyPuzzlePrivate.id}/submit`, {
+      method: 'POST',
+      headers: { 'Idempotency-Key': 'unit-test-locked-given-key' },
+      body: JSON.stringify({ attemptId: ATTEMPT_ID, inputs, timeTakenSec: 1 })
+    }), { params: Promise.resolve({ id: sampleDailyPuzzlePrivate.id }) })
+    const json = await response.json()
+
+    expect(response.status).toBe(200)
+    expect(json.isCorrect).toBe(true)
+    expect(upsertPuzzleProgress).toHaveBeenCalledWith(
+      expect.objectContaining({
+        currentState: expect.objectContaining({
+          inputs: expect.objectContaining({ [given.id]: { home: given.homeScore, away: given.awayScore } })
+        })
+      }),
+      expect.anything()
+    )
+  })
+
   it('requires an idempotency key before processing a submit', async () => {
     const { ensureRequestUser } = await import('@/lib/auth/anonymous')
     const { POST } = await import('@/app/api/puzzles/[id]/submit/route')
