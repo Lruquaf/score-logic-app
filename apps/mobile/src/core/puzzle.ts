@@ -1,3 +1,4 @@
+import { CAMPAIGN_PACK_VALUES, PROGRESS_STATUS_VALUES, PUZZLE_MODE_VALUES, isKnown } from '@scorelogic/contracts'
 import type { Draft, Progress, Puzzle, Snapshot, Side, Scores } from './types.ts'
 
 export function emptySnapshot(puzzle: Puzzle): Snapshot {
@@ -19,6 +20,7 @@ export function source(puzzle: Puzzle, snapshot: Snapshot, matchId: string, side
 }
 
 export function terminal(progress: Progress | null) {
+  if (progress && !progress.currentAttempt && !isKnown(PROGRESS_STATUS_VALUES, progress.status)) return true
   return progress?.currentAttempt ? progress.currentAttempt.status !== 'ACTIVE' : progress?.status === 'COMPLETED' || Boolean(progress?.answerRevealed)
 }
 
@@ -81,7 +83,14 @@ export function formatDuration(seconds: number) {
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(total % 60)}` : `${pad(minutes)}:${pad(total % 60)}`
 }
 
+export const UPDATE_REQUIRED_NOTICE = 'Update ScoreLogic to see everything in this puzzle.'
+
+export function hasUnknownCatalogItems(puzzles: { campaignPack: string }[]) {
+  return puzzles.some(item => !isKnown(CAMPAIGN_PACK_VALUES, item.campaignPack))
+}
+
 export function puzzleLabel(puzzle: Puzzle) {
+  if (!isKnown(PUZZLE_MODE_VALUES, puzzle.mode)) return 'Update required'
   return puzzle.mode === 'daily' ? `Daily · ${puzzle.dailyDate}` : `${puzzle.campaignPack ? puzzle.campaignPack.charAt(0) + puzzle.campaignPack.slice(1).toLowerCase() : 'Campaign'} · Level ${puzzle.campaignLevel}`
 }
 

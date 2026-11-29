@@ -1,10 +1,10 @@
-import { analyzeBoardDataSchema, analyzeModeFor, puzzleCommandResultSchema, puzzleDataSchema } from '@scorelogic/contracts'
+import { ATTEMPT_STATUS_VALUES, analyzeBoardDataSchema, analyzeModeFor, isKnown, puzzleCommandResultSchema, puzzleDataSchema } from '@scorelogic/contracts'
 import { ApiError } from './http.ts'
 import { boardKey, type CheckedBoard } from './game-view.ts'
 import { ServerClock } from './clock.ts'
 import { SessionClient } from './session.ts'
 import { formatCandidates, parseCandidates } from './notes.ts'
-import { emptySnapshot, mergeDraft, secondsElapsed, source, terminal } from './puzzle.ts'
+import { emptySnapshot, mergeDraft, secondsElapsed, source, terminal, UPDATE_REQUIRED_NOTICE } from './puzzle.ts'
 import type { CommandData, CommandType, Draft, DraftStore, Envelope, PendingCommand, PuzzleData, RandomSource, SessionData, Side, BoardAnalysis, TimingCommandType } from './types.ts'
 
 export interface GameState {
@@ -190,7 +190,9 @@ export class PuzzleController {
       // A cached ACTIVE attempt does not tick: the server stops counting without heartbeats.
       this.frozen = offline ? { data: response, at: Date.parse(response.meta.serverTime) } : null
       if (this.state.draft?.attemptId !== draft.attemptId || this.state.data?.data.puzzle.id !== response.data.puzzle.id) { this.analysisTicket++; this.publish({ checked: null, analysis: null, analyzing: false, analysisError: null }) }
-      const notice = this.state.data?.data.puzzle.id === response.data.puzzle.id ? this.state.notice : null
+      const attemptStatus = response.data.progress?.currentAttempt?.status
+      const notice = attemptStatus && !isKnown(ATTEMPT_STATUS_VALUES, attemptStatus) ? UPDATE_REQUIRED_NOTICE
+        : this.state.data?.data.puzzle.id === response.data.puzzle.id ? this.state.notice : null
       this.publish({ data: response, draft, offline, pending: Boolean(pending), pendingType: pending?.body.type ?? null, busy: null, conflict, loading: false, notice, ...(!silent ? {} : fallback ? (this.state.error === fallback.message ? {} : { failure: fallback, error: fallback.message }) : { error: null, failure: null }) })
       if (!conflict) await this.persist(draft)
       if (generation !== this.generation || this.state.identity?.id !== identity.user.id) return
@@ -530,7 +532,7 @@ export class PuzzleController {
   }
   private async failed(error: unknown, pending: PendingCommand | null) {
     if (pending && (this.state.identity?.id !== pending.owner || this.state.data?.data.puzzle.id !== pending.puzzleId)) return
-    const knownRejection = error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 429].includes(error.status) && error.code !== 'OWNER_CHANGED'
+    const knownRejection = error instanceof ApiError && error.status >= 400 && error.status < 500 && ![401, 408, 426, 429].includes(error.status) && error.code !== 'OWNER_CHANGED'
     if (pending && knownRejection) {
       await this.store.discardCommand(pending.owner, pending.puzzleId)
       this.publish({ pending: false, pendingType: null })
@@ -705,7 +707,8 @@ export class PuzzleController {
     } catch (error) {
       // Silent: no banner or offline state for a background timing command. A refused one is dropped; a transient
       // failure stays in the outbox so the next resume/pause can retry it under the same command id.
-      const transient = !(error instanceof ApiError) || error.status === 0 || error.status >= 500 || [401, 408, 429].includes(error.status)
+      // 426: this build must update; the queued command waits for the updated app instead of being dropped.
+      const transient = !(error instanceof ApiError) || error.status === 0 || error.status >= 500 || [401, 408, 426, 429].includes(error.status)
       if (pending && !transient) { this.storedTiming = null; await this.store.discardCommand(pending.owner, pending.puzzleId).catch(() => undefined) }
     } finally {
       if (!this.state.pending && this.state.draft?.dirty && this.state.localSaved) this.scheduleSync()

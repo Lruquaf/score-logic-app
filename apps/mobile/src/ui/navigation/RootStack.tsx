@@ -216,7 +216,7 @@ export function AppRoot({ services }: { services: Services }) {
   )
 }
 
-const titles = { offline: 'You are offline', session: 'Restore your session', maintenance: 'The service is temporarily unavailable', storage: 'Your saved data needs attention', request: 'Could not continue' } as const
+const titles = { offline: 'You are offline', session: 'Restore your session', maintenance: 'The service is temporarily unavailable', storage: 'Your saved data needs attention', request: 'Could not continue', upgrade: 'Update ScoreLogic to continue' } as const
 function BlockedState({ issue, message, retry }: { issue: keyof typeof titles | null; message: string | null; retry: () => void }) {
   return <FullScreenState icon={issue === 'storage' ? 'lock' : 'offline'} title={titles[issue ?? 'request']} body={message ?? 'Reconnect and try again. Your saved data is preserved.'} actions={[{ title: 'Try again', variant: 'primary', onPress: retry }]} />
 }
