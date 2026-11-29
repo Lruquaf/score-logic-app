@@ -25,7 +25,9 @@ export const nativeLoginRequestSchema = z.object(credentialsShape).strict().refi
   path: ['guestBarrier'], message: 'Settle guest commands and sync drafts before merging.'
 })
 export const nativeRegisterRequestSchema = z.object({
-  ...credentialsShape, password: z.string().min(8).max(128)
+  ...credentialsShape, password: z.string().min(8).max(128),
+  // Contract 1.4: claimed with the account. Older clients omit it and choose one later.
+  username: usernameSchema.optional()
 }).strict().refine(requireGuestBarrier, {
   path: ['guestBarrier'], message: 'Settle guest commands and sync drafts before merging.'
 })
@@ -39,7 +41,9 @@ export const nativeMergeRequestSchema = z.object({
   commandId: commandIdSchema, guestRefreshToken: opaqueTokenSchema, guestBarrier: guestBarrierSchema
 }).strict()
 export const nativeUserSchema = z.object({
-  id: identifierSchema, email: z.string().email().nullable(), isAnonymous: z.boolean()
+  id: identifierSchema, email: z.string().email().nullable(), isAnonymous: z.boolean(),
+  // Contract 1.4: null until the player chooses one; stripped for older clients.
+  username: z.string().min(3).max(20).nullable().optional()
 }).strict()
 export const nativeSessionSchema = z.object({
   id: z.string().uuid(), accessToken: opaqueTokenSchema, refreshToken: opaqueTokenSchema,
@@ -62,6 +66,12 @@ export const deleteAccountRequestSchema = z.object({
 }).strict().refine(value => Boolean(value.commandId) === Boolean(value.deletionSecret), { message: 'Provide both deletion command and recovery secret.' })
 export const deleteAccountDataSchema = z.object({ deleted: z.literal(true) }).strict()
 export const deleteAccountResponseSchema = successEnvelopeSchema(deleteAccountDataSchema)
+
+export const usernameRejectionSchema = z.enum(['INVALID', 'RESERVED', 'TAKEN'])
+export const usernameAvailabilitySchema = z.object({ available: z.boolean(), reason: usernameRejectionSchema.optional() }).strict()
+export const usernameAvailabilityResponseSchema = successEnvelopeSchema(usernameAvailabilitySchema)
+export const setUsernameRequestSchema = z.object({ username: z.string().max(64) }).strict()
+export const setUsernameResponseSchema = successEnvelopeSchema(z.object({ user: nativeUserSchema }).strict())
 
 export type NativeGuestRequest = z.infer<typeof nativeGuestRequestSchema>
 export type NativeLoginRequest = z.infer<typeof nativeLoginRequestSchema>

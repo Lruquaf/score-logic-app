@@ -18,8 +18,10 @@ import {
 import {
   commandIdSchema, deleteAccountRequestSchema, nativeGuestRequestSchema, nativeLoginRequestSchema,
   nativeLogoutRequestSchema, nativeRefreshRequestSchema, nativeRegisterRequestSchema,
-  nativeSessionDataSchema, puzzleCommandResultSchema, puzzleCommandSchema, puzzleIdSchema
+  nativeSessionDataSchema, puzzleCommandResultSchema, puzzleCommandSchema, puzzleIdSchema,
+  setUsernameRequestSchema, usernameAvailabilitySchema
 } from '@/packages/contracts/src'
+import { setAccountUsername, usernameAvailability } from '@/lib/services/account-username'
 import { POST as attempt } from '@/lib/services/puzzle-handlers/attempt'
 import { PUT as progress } from '@/lib/services/puzzle-handlers/progress'
 import { POST as hint } from '@/lib/services/puzzle-handlers/hint'
@@ -146,4 +148,29 @@ export async function deleteAccount(request: NextRequest) {
     if (proof) { try { const recovered = await recoverNativeDeletion(proof); if (recovered) return v1Success(recovered) } catch (recoveryError) { return v1Caught(recoveryError, 'Account deletion recovery') } }
     return v1Caught(error, 'Account deletion')
   }
+}
+
+/** GET /api/v1/account/username?name= — availability for the sign-up and change forms (any native session, guests too). */
+export function checkUsername(request: NextRequest) {
+  return withClientContract(request, async () => {
+    try {
+      const principal = await requireNativeRequest(request)
+      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: `username:${principal.userId}` })
+      if (limit.response) return await adaptLegacyResponse(limit.response)
+      return v1Success(usernameAvailabilitySchema.parse(await usernameAvailability(principal, request.nextUrl.searchParams.get('name') ?? '')))
+    } catch (error) { return v1Caught(error, 'Native username check') }
+  })
+}
+
+/** POST /api/v1/account/username — set or change the account's username. */
+export function changeUsername(request: NextRequest) {
+  return withClientContract(request, async () => {
+    try {
+      const principal = await requireNativeRequest(request)
+      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: `username:${principal.userId}` })
+      if (limit.response) return await adaptLegacyResponse(limit.response)
+      const body = setUsernameRequestSchema.parse(await readBoundedJson(request, 1_024))
+      return v1Success(await setAccountUsername(principal, body.username))
+    } catch (error) { return v1Caught(error, 'Native username change') }
+  })
 }

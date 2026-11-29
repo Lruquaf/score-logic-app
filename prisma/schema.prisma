@@ -173,6 +173,10 @@ model User {
   passwordHash  String?
   name          String?
   image         String?
+  /// Public username as typed (3-20 letters, digits, _). Null until chosen. Contract 1.4.
+  username      String?
+  /// Lower-case key that makes usernames unique regardless of case.
+  usernameKey   String?   @unique
   isAnonymous   Boolean   @default(false)
   nativeGuest   Boolean   @default(false)
   createdAt     DateTime  @default(now())
