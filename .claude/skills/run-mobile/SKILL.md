@@ -15,6 +15,8 @@ Pick the cheapest target that proves the change. Read `apps/mobile/README.md` an
 
 ## 2. Behavior needing the real runtime → Android device over USB
 
+To build and install a standalone test APK (or an arm64 USB dev build) in one step, use the `android-apk` skill (`npm --prefix apps/mobile run build:android:apk`). The manual steps below are for Metro development.
+
 Preconditions (ask the user if any is missing; never start remote DBs):
 - Local API + DB running on port 3109 (local test DB only, never Railway). Check `curl -s http://127.0.0.1:3109/api/health`.
 - `apps/mobile/.env.local` exists (do not read it; the user maintains it).

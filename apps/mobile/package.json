@@ -26,7 +26,8 @@
     "acceptance:init": "node --import tsx scripts/acceptance.ts init",
     "acceptance:check": "node --import tsx scripts/acceptance.ts check",
     "benchmark:local": "node --import tsx scripts/benchmark-local.ts",
-    "device:android:check": "node scripts/check-android-device.mjs"
+    "device:android:check": "node scripts/check-android-device.mjs",
+    "build:android:apk": "node scripts/build-android-apk.mjs"
   },
   "dependencies": {
     "@expo/metro-runtime": "58.0.17",
