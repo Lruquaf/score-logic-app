@@ -53,6 +53,8 @@ Aşağıdaki native yollar geçerli guest veya account Bearer session ister:
 | `/api/v1/user/stats` | `{user,stats}` | `userStatsResponseSchema` |
 | `/api/v1/user/progress?limit=6&cursor=...` | `{user,progress}` | `userProgressResponseSchema` |
 
+`/user/progress` sorgusunda `limit` 1–50 arasıdır (varsayılan 20); 50'den büyük değer `400 BAD_REQUEST` döner. Response şemasındaki `pageInfo.limit` üst sınırı (100) yalnız ileri uyumluluk toleransıdır, istemci 50'den büyük istemez. Sonraki sayfa için `pageInfo.nextCursor` aynen `cursor` olarak gönderilir; `hasMore=false` iken `nextCursor` `null`'dır.
+
 Progress `revision` içerir; legacy DTO/fixture'da eksikse runtime şeması `0` verir. Bu fallback, mevcut daha yeni server revision'ını `0` kabul ederek yazma izni vermez. Native public DTO yalnız doğrulanmış ve sunucunun izin verdiği aktif içeriktir. Eksik, kilitli veya retired fiziksel id'de kontrollü hata beklenir.
 
 `POST /api/v1/puzzles/{id}/analyze`, `{inputs}` kabul eder ve `analyzeBoardResponseSchema` biçiminde guided/assisted snapshot döndürür. `SAT`, `UNSAT`, `UNKNOWN` birbirinden ayrıdır; UNKNOWN yanlış cevap olarak yorumlanmaz. Analiz input değişiminde eskir. Mobil istemci, Analyze modu açıkken analizi otomatik yeniler ve yalnızca tablo sayılarını gösterir; SAT/UNSAT ve `issues` yalnız "Check board" ile, kontrol edilen tahta için gösterilir (bkz. `ui-ux-yeniden-tasarim-2026-11-22.md` §8.6, §11).
@@ -156,6 +158,31 @@ Yıldız rollout notları:
   `{ error: { code: 'UPGRADE_REQUIRED', message, details: { minAppVersion } }, meta }`. Header’sız istekler her zaman kabul edilir. Değer `prebuild`/`prestart` sırasında `scripts/validate-env.ts` ile doğrulanır.
 - **Mobil 426 davranışı:** İstemci `'upgrade'` blocked durumuna geçer ve güncelleme ekranı gösterir. Outbox komutu ve `auth-pending` korunur; kullanıcı güncelledikten sonra aynı `requestId` ile devam edilir.
 - **SQLite downgrade notu:** Bu build bilinmeyen enum değerlerini önbelleğe alabilir; üzerine eski (1.5.0 öncesi) bir preview build yeniden kurulursa önbellekteki satırlar okunamayan yerel veri (`INVALID_LOCAL_DATA`) olarak raporlanabilir, hiçbir şey silinmez. Store sürümleri hiçbir zaman downgrade olmadığından yalnız dahili preview build'leri etkilenir.
+
+## Hata kodları
+
+Hata gövdesi her zaman `{ error: { code, message, details? }, meta }` biçimindedir. `code` açık string'dir; istemci bilmediği kodu genel hata olarak gösterir. 409 `details` yapısı kontratta `conflictDetailsSchema` olarak tiplidir (bilinmeyen `reason` değerleri de parse edilir).
+
+| HTTP | `code` | `details` | Ne zaman / istemci ne yapar |
+|---|---|---|---|
+| 400 | `BAD_REQUEST` | `issues?`, `reason?` (`CONTRACT_VERSION_REQUIRED` + `requiredContract`) | Şemaya uymayan istek. Aynı payload yeniden denenmez. |
+| 401 | `UNAUTHORIZED` | – | Bearer yok, geçersiz veya hesap silinmiş. Tek refresh denenir, olmazsa oturum yenilenir. |
+| 401 | `INVALID_CREDENTIALS` | – | Login e-posta/şifre hatalı. Kullanıcı olmayan e-posta da aynı yanıtı ve benzer süreyi alır. |
+| 403 | `FORBIDDEN` | `requiredPuzzleId?`, `requiredCampaignLevel?` | Campaign kilidi: önceki seviye normal bitirilmemiş. Kilitli ekrana dönülür, retry yapılmaz. Misafirde hesap gerektiren işlem de 403'tür. |
+| 404 | `NOT_FOUND` / `COMMAND_NOT_FOUND` | – | Puzzle yok; command receipt henüz commit edilmemiş (aynı command yeniden gönderilir). |
+| 409 | `CONFLICT` | `reason: REVISION_CONFLICT \| REVISION_REQUIRED`, `expectedRevision`, `actualRevision`, `progress` | CAS çakışması. Sunucu board'u gösterilir, kullanıcı seçimi beklenir. |
+| 409 | `CONFLICT` | `reason: HINT_STATE_CHANGED`, `actualHintCount` | `expectedHintCount` eski. Board yenilenir, hint tekrar istenmez. |
+| 409 | `CONFLICT` | `reason: COMMAND_ID_REUSE` | Aynı command UUID farklı payload/puzzle ile kullanıldı. Yeni eylem için yeni UUID gerekir. |
+| 409 | `CONFLICT` | `reason: ATTEMPT_NOT_FOUND \| ATTEMPT_TERMINAL \| IDEMPOTENCY_KEY_REUSE \| STALE_PROGRESS` | Attempt yok/bitti veya legacy web idempotency/eski progress çakışması. Puzzle yeniden okunur. |
+| 409 | `CONFLICT` | `reason: AUTH_*`, `INSTALLATION_*`, `GUEST_*`, `MERGE_COMMAND_CONFLICT` | Auth command çakışmaları (bkz. Kimlik ve session). |
+| 409 | `COMMAND_ID_REUSE` | – | Hesap silme kurtarma: aynı UUID farklı secret ile. |
+| 409 | `EMAIL_IN_USE`, `USERNAME_TAKEN`, `USERNAME_CHANGE_TOO_SOON` | `reason?`, `retryAt?` | Kayıt/ad çakışması. `EMAIL_IN_USE` e-postanın kayıtlı olduğunu açıkça söyler; bu bilinçli ürün kararıdır (kayıt akışında net geri bildirim). |
+| 410 | `RECOVERY_EXPIRED` | – | Silme onayı receipt'inin süresi dolmuş. |
+| 413 | `PAYLOAD_TOO_LARGE` | – | Gövde sınırı aşıldı (command 64 KB, auth/silme 16 KB). Aynı gövde yeniden gönderilmez. |
+| 426 | `UPGRADE_REQUIRED` | `minAppVersion` | Uygulama sürümü minimumun altında. Güncelleme ekranı; outbox korunur. |
+| 429 | `RATE_LIMITED` | – | Kota doldu. `Retry-After` (saniye) beklenir; `RateLimit*` header'ları kalan kotayı verir. Kurallar: auth ve hesap silme IP başına dakikada 20 (silme ayrıca hesap başına), v1 GET okumaları kullanıcı başına dakikada 120, command'lar kendi kuralları. |
+| 503 | `SERVICE_UNAVAILABLE` | – | Rate-limit backend'i veya campaign kataloğu geçici olarak yok. `Retry-After` kadar beklenip tekrar denenir. |
+| 500 | `INTERNAL_ERROR` | – | Beklenmeyen hata. Idempotent command aynı UUID ile güvenle yeniden denenir. |
 
 ## Sınırlar ve doğrulama
 
