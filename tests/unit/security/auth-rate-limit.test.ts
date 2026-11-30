@@ -41,4 +41,15 @@ describe('web authentication rate limits', () => {
     expect(await isLoginLocked('other@example.test')).toBe(false)
     expect(await isLoginLocked('player@example.test')).toBe(true)
   })
+
+  it('verifies a password even when the email has no account', async () => {
+    const { buildAuthConfig } = await import('@/lib/auth/config')
+    const { prisma } = await import('@/lib/db/prisma')
+    const { verifyPassword } = await import('@/lib/auth/password')
+    vi.mocked(prisma.user.findUnique).mockResolvedValueOnce(null)
+    vi.mocked(verifyPassword).mockClear()
+    const provider = buildAuthConfig().providers[0] as unknown as { options: { authorize: (credentials: Record<string, string>) => Promise<unknown> } }
+    expect(await provider.options.authorize({ email: 'missing@example.test', password: 'any-password' })).toBeNull()
+    expect(verifyPassword).toHaveBeenCalledWith('any-password', undefined)
+  })
 })

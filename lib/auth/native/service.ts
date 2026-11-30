@@ -197,7 +197,8 @@ export async function authenticateNative(input: {
       if (claim?.ok && await tx.user.findUnique({ where: { usernameKey: claim.key }, select: { id: true } })) throw usernameTaken()
       user = await tx.user.create({ data: { email: parsed.email, passwordHash: await hashPassword(parsed.password), isAnonymous: false, name: parsed.email.split('@')[0],
         ...(claim?.ok ? { username: claim.username, usernameKey: claim.key } : {}) } })
-    } else if (!user || user.isAnonymous || !await verifyPassword(parsed.password, user.passwordHash)) {
+    } else if (!await verifyPassword(parsed.password, user && !user.isAnonymous ? user.passwordHash : null) || !user || user.isAnonymous) {
+      // Verify first: a missing or guest account still pays for one scrypt run.
       throw new NativeAuthError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
     }
     const account = user!
