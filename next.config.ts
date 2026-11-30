@@ -18,7 +18,10 @@ export default function nextConfig(phase: string): NextConfig {
             './prisma/**/*',
             './node_modules/.prisma/client/**/*',
             './node_modules/@prisma/client/**/*'
-          ]
+          ],
+          // Link preview images read these fonts from disk at request time.
+          '/opengraph-image': ['./assets/og/**/*'],
+          '/og/**': ['./assets/og/**/*']
         }
       : undefined,
     async headers() {

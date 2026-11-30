@@ -1,7 +1,9 @@
 import type { MetadataRoute } from 'next'
 
+import { getSiteMetadataBase } from '@/lib/share-preview/metadata'
+
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = 'https://scorelogic.app'
+  const baseUrl = getSiteMetadataBase()?.origin ?? 'https://scorelogic.app'
 
   return [
     {

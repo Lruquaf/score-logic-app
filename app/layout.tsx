@@ -3,21 +3,30 @@ import { connection } from 'next/server'
 
 import { Analytics } from '@/components/Analytics'
 import { QueryProvider } from '@/components/providers/QueryProvider'
+import { getSiteMetadataBase } from '@/lib/share-preview/metadata'
 
 import '@/app/globals.css'
 
-export const metadata: Metadata = {
-  title: {
-    default: 'ScoreLogic',
-    template: '%s | ScoreLogic'
-  },
-  description: 'Football deduction puzzles built from final standings and hidden scorelines.',
-  applicationName: 'ScoreLogic',
-  openGraph: {
-    title: 'ScoreLogic',
+export function generateMetadata(): Metadata {
+  return {
+    // Read per request so the canonical origin follows the deployed AUTH_URL.
+    metadataBase: getSiteMetadataBase(),
+    title: {
+      default: 'ScoreLogic',
+      template: '%s | ScoreLogic'
+    },
     description: 'Football deduction puzzles built from final standings and hidden scorelines.',
-    type: 'website',
-    siteName: 'ScoreLogic'
+    applicationName: 'ScoreLogic',
+    // The default share image comes from app/opengraph-image.tsx.
+    openGraph: {
+      title: 'ScoreLogic',
+      description: 'Football deduction puzzles built from final standings and hidden scorelines.',
+      type: 'website',
+      siteName: 'ScoreLogic'
+    },
+    twitter: {
+      card: 'summary_large_image'
+    }
   }
 }
 
