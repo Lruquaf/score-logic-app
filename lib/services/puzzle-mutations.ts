@@ -97,8 +97,10 @@ export async function findCommandReceipt(userId: string, puzzleId: string, comma
  * state, so it neither checks nor consumes the progress revision. Otherwise a
  * pause racing an in-flight autosave, or another device's heartbeat, would turn
  * the next board save into a 409 conflict. The command receipt is still durable.
+ * An operation that turns out to change nothing (e.g. resuming the existing
+ * active attempt) calls `unchanged()` so the revision is not consumed either.
  */
-export async function runPuzzleMutation<T>(userId: string, puzzleId: string, operation: (tx: Prisma.TransactionClient) => Promise<T>, options: { preserveRevision?: boolean } = {}): Promise<T> {
+export async function runPuzzleMutation<T>(userId: string, puzzleId: string, operation: (tx: Prisma.TransactionClient, context: { unchanged: () => void }) => Promise<T>, options: { preserveRevision?: boolean } = {}): Promise<T> {
   const scope = scopes.getStore()
   return prisma.$transaction(async tx => {
     await acquireUserIdentityLocks([userId], tx)
@@ -129,8 +131,9 @@ export async function runPuzzleMutation<T>(userId: string, puzzleId: string, ope
       scope.progress = progress
       throw new PuzzleMutationConflict(expectedRevision === null ? 'REVISION_REQUIRED' : 'REVISION_CONFLICT', { expectedRevision, actualRevision, progress })
     }
-    const value = await operation(tx)
-    if (!options.preserveRevision) await tx.userPuzzleProgress.update({
+    let unchanged = false
+    const value = await operation(tx, { unchanged: () => { unchanged = true } })
+    if (!options.preserveRevision && !unchanged) await tx.userPuzzleProgress.update({
       where: { userId_puzzleId: { userId, puzzleId } },
       data: { revision: { increment: 1 }, ...(scope?.command?.native ? { requiresRevision: true } : {}) }
     })
