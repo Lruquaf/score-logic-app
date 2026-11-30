@@ -37,9 +37,6 @@ export const nativeRefreshRequestSchema = z.object({
 export const nativeLogoutRequestSchema = z.object({
   refreshToken: opaqueTokenSchema.optional()
 }).strict()
-export const nativeMergeRequestSchema = z.object({
-  commandId: commandIdSchema, guestRefreshToken: opaqueTokenSchema, guestBarrier: guestBarrierSchema
-}).strict()
 export const nativeUserSchema = z.object({
   id: identifierSchema, email: z.string().email().nullable(), isAnonymous: z.boolean(),
   // Contract 1.4: null until the player chooses one; stripped for older clients.
@@ -59,7 +56,6 @@ export const nativeSessionDataSchema = z.object({
 })
 export const nativeSessionResponseSchema = successEnvelopeSchema(nativeSessionDataSchema)
 export const nativeLogoutResponseSchema = successEnvelopeSchema(z.object({ revoked: z.literal(true) }))
-export const nativeMergeResponseSchema = successEnvelopeSchema(z.object({ merge: anonymousMergeSchema }))
 export const deleteAccountRequestSchema = z.object({
   commandId: commandIdSchema.optional(), deletionSecret: installationSecretSchema.optional(),
   confirmation: z.literal('DELETE'), password: z.string().min(1).max(128).optional()
