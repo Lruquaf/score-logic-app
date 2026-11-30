@@ -1,6 +1,6 @@
 import {
   apiMetaSchema, nativeSessionDataSchema, puzzleCommandResultSchema, puzzleCommandSchema,
-  puzzleResponseSchema, revealedScoreCellSchema, isKnown, openEnum, CONTRACTS_VERSION
+  puzzleResponseSchema, revealedScoreCellSchema, isKnown, openEnum, CONTRACTS_VERSION, conflictDetailsSchema
 } from '@/packages/contracts/src'
 import { sampleDailyPuzzlePublic, sampleProgressEnvelope, sampleProgressState } from '@/lib/fixtures/samplePuzzle'
 
@@ -92,5 +92,11 @@ describe('strict requests', () => {
     const hint = (hintType: string) => ({ commandId, baseRevision: 0, type: 'hint', payload: { attemptId, expectedHintCount: 0, hintType } })
     expect(puzzleCommandSchema.safeParse(hint('reveal')).success).toBe(true)
     expect(puzzleCommandSchema.safeParse(hint('explain')).success).toBe(false)
+  })
+
+  it('types known conflict reasons and keeps unknown ones', () => {
+    expect(conflictDetailsSchema.parse({ reason: 'HINT_STATE_CHANGED', actualHintCount: 2, extra: true })).toEqual({ reason: 'HINT_STATE_CHANGED', actualHintCount: 2 })
+    expect(conflictDetailsSchema.parse({ reason: 'REVISION_CONFLICT', expectedRevision: 1, actualRevision: 2, progress: sampleProgressEnvelope }).reason).toBe('REVISION_CONFLICT')
+    expect(conflictDetailsSchema.parse({ reason: 'SOMETHING_NEW' })).toEqual({ reason: 'SOMETHING_NEW' })
   })
 })
