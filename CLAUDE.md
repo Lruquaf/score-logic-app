@@ -17,6 +17,7 @@ Daily football score / league-table logic puzzles. Two clients share one backend
 - E2E: `npm run test:e2e` · Engine perf budget: `npm run perf:check`
 - Local stack: `npm run local:up | local:status | local:down` → http://127.0.0.1:3007
 - Mobile (run inside `apps/mobile`, it has its own lockfile/node_modules): `npm run type-check`, `npm test`, `npm run test:components`, `npm run check:a11y`, `npm run check:export`
+- Android test APK on the USB phone (Gradle, arm64, no EAS): `npm --prefix apps/mobile run build:android:apk` (`--mode usb` for a Metro dev build). See the `android-apk` skill.
 - Design studio (real native UI on web with fixtures): `npm run design:studio` → http://localhost:8082
 - Use the `/verify` skill to run the right checks for what changed.
 

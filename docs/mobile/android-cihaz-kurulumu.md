@@ -70,6 +70,10 @@ Sonuçları model/OS, build kimliği, backend revision, görev ve gözlenen sonu
 
 ## 5. Güncel bağımsız test APK'sı
 
+**Kısa yol (önerilen):** telefon USB ile bağlıyken proje kökünde `npm --prefix apps/mobile run build:android:apk`. Script ortamı (JDK 17, SDK, telefon, git) kontrol eder, preview env'ini kurar, build numarasını kuruludan ve önceki APK'lardan büyük seçer, yalnız arm64 release APK üretir, `.local/mobile-builds/android/scorelogic-test-<sürüm>-<build>-arm64.apk` olarak kopyalar, boyut dökümünü yazar, `adb install -r` ile kurar, açar ve ekran görüntüsünü APK'nın yanına koyar. Metro'lu USB development build için `-- --mode usb`, yalnız derleme için `-- --no-install`. Ayrıntı: `.claude/skills/android-apk/SKILL.md`. Aşağıdaki elle adımlar aynı işin açık halidir.
+
+Boyut: 30 Kasım'da bu yolla üretilen `scorelogic-test-0.1.0-4-arm64.apk` 36,8 MB'dır (native arm64 26 MB, Hermes bytecode JS 5,1 MB, dex 3,1 MB). Telefonda 100 MB üstü görülüyorsa kurulu olan debug/dev-client veya dört ABI'li universal build'dir: önceki debug APK 293 MB, dört ABI'li release 109 MB ölçüldü. `adb shell dumpsys package <appId> | grep pkgFlags` debug build'de `DEBUGGABLE` gösterir.
+
 Telefona **ScoreLogic Test 0.1.0 (2)** yüklendi. Wi‑Fi/mobil veri açıkken normal uygulama simgesinden açılır; Mac, Android Studio, USB ve Metro'nun açık olması gerekmez. Test backend'i `https://score-logic-app-test.up.railway.app` üzerinde çalışır. Home, Daily, Campaign, Hint ve kapat/aç sonrası hint korunumu kablo çıkarılarak ürün sahibi tarafından doğrulandı.
 
 APK: `.local/mobile-builds/android/scorelogic-test-0.1.0-2-arm64.apk` (proje köküne göre), yalnız ARM64, 29.856.271 byte. Internal dağıtım development sertifikası kullanır; production mağaza paketi değildir. Backend origin'i değiştiği için önceki localhost denemeleri ayrı namespace'te kalır; cloud test ayrı guest ile başlar.
