@@ -16,14 +16,22 @@ export class ApiError extends Error {
 
 /**
  * Every v1 request declares the public contract it parses. 1.3 accepts the optional attempt timing fields
- * (timingMode/activeSince) and the resume/pause commands; 1.4 adds attempt `stars` and progress `bestStars`.
+ * (timingMode/activeSince) and the resume/pause commands; 1.4 adds attempt `stars` and progress `bestStars`;
+ * 1.5 parses every response tolerantly (unknown fields stripped, unknown enum values kept).
  * Without it the server strips the newer fields and refuses those commands.
  */
 export const CONTRACT_HEADER = 'X-ScoreLogic-Contract'
-export const CONTRACT_VERSION = '1.4'
+export const CONTRACT_VERSION = '1.5'
 
 export type Transport = (input: string, init?: RequestInit) => Promise<Response>
 export interface Parser<T> { parse(value: unknown): T }
+
+export function clientIdentity(platform: 'ios' | 'android' | 'web', appVersion: string, contractsVersion: string) {
+  return `${platform}/${appVersion}/${contractsVersion}`
+}
+export function withClientHeader(transport: Transport, value: string): Transport {
+  return (input, init) => transport(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), 'X-ScoreLogic-Client': value } })
+}
 
 export function assertApiOrigin(value: string, allowLocal = false) {
   const url = new URL(value)

@@ -136,13 +136,26 @@ Aynı UUID + secret ile aynı endpoint’e yeniden POST, session artık iptal ol
 
 Belirsiz yanıt yeni UUID ile tekrar edilmez veya otomatik guest yaratılarak gizlenmez. Başarıdan sonra cihazda owner ve birleşmiş eski guest owner’larının cache/draft/outbox/archive verisi temizlenir; ilgisiz hesaplar korunur. Local cleanup yarıda kalırsa SecureStore’daki onay ve owner listesiyle yeniden başlatılır. “Start a new guest” ayrı, açık bir kullanıcı eylemidir.
 
-Backend rollout: `20261123000000_attempt_active_timing`, `20261129000000_attempt_stars` ve `20261130000000_user_username` ve `20261130010000_username_changed_at` dahil 26 migration uygulanmalıdır. Public contract paketi **1.4.0**'dır; `apps/mobile/package-lock.json` girdisi aynı sürümdedir. `X-ScoreLogic-Contract: 1.3` aktif oyun süresini, `1.4` yıldız alanlarını benimseyen client'ı adlandırır. API wire sürümü v1’dir. Deletion receipt migration'ı yalnız yerel test veritabanlarına uygulandı; `20261123000000_attempt_active_timing`, `20261129000000_attempt_stars` `20261130000000_user_username` ve `20261130010000_username_changed_at` henüz hiçbir paylaşılan veritabanına uygulanmadı.
+Backend rollout: `20261123000000_attempt_active_timing`, `20261129000000_attempt_stars` ve `20261130000000_user_username` ve `20261130010000_username_changed_at` dahil 26 migration uygulanmalıdır. Public contract paketi **1.5.0**'dır; `apps/mobile/package-lock.json` girdisi aynı sürümdedir. `X-ScoreLogic-Contract: 1.3` aktif oyun süresini, `1.4` yıldız alanlarını, `1.5` response'ları toleranslı parse eden client'ı adlandırır. API wire sürümü v1’dir. Deletion receipt migration'ı yalnız yerel test veritabanlarına uygulandı; `20261123000000_attempt_active_timing`, `20261129000000_attempt_stars` `20261130000000_user_username` ve `20261130010000_username_changed_at` henüz hiçbir paylaşılan veritabanına uygulanmadı.
 
 Yıldız rollout notları:
 - Migration, mevcut çözülmüş attempt'lerin yıldızlarını ve `bestStars` değerlerini doldurur. Migration ile bütün instance'ların yeni koda geçmesi arasında eski kodla çözülen attempt'ler `stars = null` kalır. Bütün instance'lar yeni koda geçince migration dosyasındaki `-- backfill:start` / `-- backfill:end` bloğu bir kez daha çalıştırılır; blok idempotenttir.
 - Yeni kodla saklanan command receipt'leri `stars`/`bestStars` içerir. 1.4 öncesi bir sunucuya geri dönülürse bu receipt'lerin replay'i strict parse yüzünden hata verebilir; geri dönüş planı bunu hesaba katmalıdır.
 - Legacy web route'ları (`app/api/*`) aynı mapper'ları kullandığı için yanıtlarına `stars`/`bestStars` eklenir. Web istemcisi bu yanıtları strict parse etmediği için değişiklik additive'dir.
 
+
+## İleri uyumluluk ve sürüm
+
+- **Response ve request:** Response şemaları (`z.object`) bilinmeyen alanları düşürür; request şemaları `z.strictObject` kalır. `meta.apiVersion` response’ta açık string’dir.
+- **Açık enum'lar (`openEnum`):** Sunucunun ürettiği enum değerlerinde bilinmeyen değer korunur; istemci bunu güvenli şekilde işler. Attempt status bilinmiyorsa terminal/read-only kabul edilir ve bilgi notu gösterilir; bilinmeyen mode etiketi "Update required" olur. Request içinde echo edilen `hintTypes` bilinmeyen değerleri kabul eder.
+- **Kapalı yapısal enum'lar:** `side` ve match outcome kapalıdır. İstemcinin seçtiği request alanları (`hintType`, attempt `kind`, silme `confirmation`) da kapalı kalır.
+- **Hâlâ kırıcı değişiklikler:** Alan kaldırma, alan yeniden adlandırma ve yapısal enum değişikliği kırıcıdır; yeni alan/enum değeri eklemek kırıcı değildir.
+- **İki katman:** 1.4 ve öncesi istemciler response'ları strict parse eder; sunucu bunları `X-ScoreLogic-Contract`'a göre yeni alanları silerek korur (`shapeForClientContract`). Contract **1.5** ve sonrası istemciler response'ları toleranslı parse eder; onlar için yeni alanların silinmesi gerekmez, yalnız yeni enum değerleri ve yapısal değişiklikler için `openEnum`/kapalı enum kuralları geçerlidir.
+- **İstemci header’ları:** Mobil istemci her istekte `X-ScoreLogic-Contract: 1.5` ve `X-ScoreLogic-Client: <ios|android|web>/<appVersion>/<contractsVersion>` gönderir; mevcut contracts sürümü `1.5.0`.
+- **Sürüm kapısı:** `NATIVE_MIN_APP_VERSION` (semver `x.y.z`; boş = kapalı) ayarlıysa, minimumun altındaki veya bozuk biçimli header `426` döner:
+  `{ error: { code: 'UPGRADE_REQUIRED', message, details: { minAppVersion } }, meta }`. Header’sız istekler her zaman kabul edilir. Değer `prebuild`/`prestart` sırasında `scripts/validate-env.ts` ile doğrulanır.
+- **Mobil 426 davranışı:** İstemci `'upgrade'` blocked durumuna geçer ve güncelleme ekranı gösterir. Outbox komutu ve `auth-pending` korunur; kullanıcı güncelledikten sonra aynı `requestId` ile devam edilir.
+- **SQLite downgrade notu:** Bu build bilinmeyen enum değerlerini önbelleğe alabilir; üzerine eski (1.5.0 öncesi) bir preview build yeniden kurulursa önbellekteki satırlar okunamayan yerel veri (`INVALID_LOCAL_DATA`) olarak raporlanabilir, hiçbir şey silinmez. Store sürümleri hiçbir zaman downgrade olmadığından yalnız dahili preview build'leri etkilenir.
 
 ## Sınırlar ve doğrulama
 

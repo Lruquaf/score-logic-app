@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { commandIdSchema, identifierSchema, isoDateTimeSchema, successEnvelopeSchema } from './common'
+import { commandIdSchema, identifierSchema, isoDateTimeSchema, openEnum, successEnvelopeSchema } from './common'
 
 export const opaqueTokenSchema = z.string().min(32).max(4_096).regex(/^\S+$/)
 /** Contract 1.4 username format: 3-20 letters, digits or underscore. Uniqueness and blocked names are checked by the server. */
@@ -44,34 +44,35 @@ export const nativeUserSchema = z.object({
   id: identifierSchema, email: z.string().email().nullable(), isAnonymous: z.boolean(),
   // Contract 1.4: null until the player chooses one; stripped for older clients.
   username: z.string().min(3).max(20).nullable().optional()
-}).strict()
+})
 export const nativeSessionSchema = z.object({
   id: z.string().uuid(), accessToken: opaqueTokenSchema, refreshToken: opaqueTokenSchema,
   accessTokenExpiresAt: isoDateTimeSchema, refreshTokenExpiresAt: isoDateTimeSchema
-}).strict()
+})
 export const anonymousMergeSchema = z.object({
-  status: z.enum(['merged', 'already_merged', 'skipped']), sourceUserId: identifierSchema,
+  status: openEnum(['merged', 'already_merged', 'skipped'] as const), sourceUserId: identifierSchema,
   targetUserId: identifierSchema, affectedPuzzleCount: z.number().int().min(0),
   movedAttemptCount: z.number().int().min(0), movedSubmissionCount: z.number().int().min(0)
-}).strict()
+})
 export const nativeSessionDataSchema = z.object({
   user: nativeUserSchema, session: nativeSessionSchema, merge: anonymousMergeSchema.optional()
-}).strict()
+})
 export const nativeSessionResponseSchema = successEnvelopeSchema(nativeSessionDataSchema)
-export const nativeLogoutResponseSchema = successEnvelopeSchema(z.object({ revoked: z.literal(true) }).strict())
-export const nativeMergeResponseSchema = successEnvelopeSchema(z.object({ merge: anonymousMergeSchema }).strict())
+export const nativeLogoutResponseSchema = successEnvelopeSchema(z.object({ revoked: z.literal(true) }))
+export const nativeMergeResponseSchema = successEnvelopeSchema(z.object({ merge: anonymousMergeSchema }))
 export const deleteAccountRequestSchema = z.object({
   commandId: commandIdSchema.optional(), deletionSecret: installationSecretSchema.optional(),
   confirmation: z.literal('DELETE'), password: z.string().min(1).max(128).optional()
 }).strict().refine(value => Boolean(value.commandId) === Boolean(value.deletionSecret), { message: 'Provide both deletion command and recovery secret.' })
-export const deleteAccountDataSchema = z.object({ deleted: z.literal(true) }).strict()
+export const deleteAccountDataSchema = z.object({ deleted: z.literal(true) })
 export const deleteAccountResponseSchema = successEnvelopeSchema(deleteAccountDataSchema)
 
-export const usernameRejectionSchema = z.enum(['INVALID', 'RESERVED', 'TAKEN'])
-export const usernameAvailabilitySchema = z.object({ available: z.boolean(), reason: usernameRejectionSchema.optional() }).strict()
+export const USERNAME_REJECTION_VALUES = ['INVALID', 'RESERVED', 'TAKEN'] as const
+export const usernameRejectionSchema = openEnum(USERNAME_REJECTION_VALUES)
+export const usernameAvailabilitySchema = z.object({ available: z.boolean(), reason: usernameRejectionSchema.optional() })
 export const usernameAvailabilityResponseSchema = successEnvelopeSchema(usernameAvailabilitySchema)
 export const setUsernameRequestSchema = z.object({ username: z.string().max(64) }).strict()
-export const setUsernameDataSchema = z.object({ user: nativeUserSchema }).strict()
+export const setUsernameDataSchema = z.object({ user: nativeUserSchema })
 export const setUsernameResponseSchema = successEnvelopeSchema(setUsernameDataSchema)
 
 export type NativeGuestRequest = z.infer<typeof nativeGuestRequestSchema>

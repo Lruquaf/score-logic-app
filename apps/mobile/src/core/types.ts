@@ -21,7 +21,7 @@ export interface SessionData {
 }
 export interface Puzzle {
   id: string
-  mode: 'daily' | 'campaign'
+  mode: string
   difficulty: string
   effectiveDifficulty: string
   dailyDate: string | null
@@ -34,8 +34,8 @@ export interface Puzzle {
 }
 export interface Attempt {
   id: string
-  kind: 'STANDARD' | 'REPLAY'
-  status: 'ACTIVE' | 'SOLVED' | 'REVEALED' | 'ABANDONED'
+  kind: string
+  status: string
   startedAt: string
   completedAt: string | null
   elapsedTimeSec: number
@@ -44,7 +44,7 @@ export interface Attempt {
   answerRevealedAt: string | null
   submissionCount: number
   /** Contract 1.3: ACTIVE = server-measured active play time. `elapsedTimeSec` is the value at the response's meta.serverTime. */
-  timingMode?: 'WALL' | 'ACTIVE'
+  timingMode?: string
   /** Non-null while an ACTIVE segment runs (display may tick locally); null when paused or idle-capped. */
   activeSince?: string | null
   /** Contract 1.4: server-awarded stars (1-3) once solved, null otherwise. Never computed on the client. */

@@ -6,6 +6,7 @@ import {
   nativeSessionResponseSchema, puzzleCommandSchema, puzzleCommandResponseSchema,
   puzzleAttemptSummarySchema, puzzlePublicSchema, puzzleResponseSchema, userProgressItemSchema
 } from '@/packages/contracts/src'
+import { stripPuzzleSolution } from '@/lib/db/mappers/puzzle'
 import { puzzleProgressEnvelopeSchema } from '@/packages/contracts/src/game'
 import { nativeUserSchema, setUsernameDataSchema, setUsernameRequestSchema, usernameAvailabilitySchema, usernameSchema } from '@/packages/contracts/src/auth'
 import { legacyAttemptSummarySchema, legacyCommandResultSchema } from './legacy-contract-1.2'
@@ -21,15 +22,24 @@ describe('public mobile contracts', () => {
     expect(result.data.puzzle.matches).toHaveLength(6)
   })
 
-  it('fails closed on private solutions in public reads and nested fixture scores', () => {
-    expect(puzzlePublicSchema.safeParse(sampleDailyPuzzlePrivate).success).toBe(false)
-    expect(puzzlePublicSchema.safeParse({ ...sampleDailyPuzzlePublic, matches: sampleDailyPuzzlePrivate.solution }).success).toBe(false)
+  it('drops private solutions from public reads; leak protection lives on the server DTO', () => {
+    const parsed = puzzlePublicSchema.parse(sampleDailyPuzzlePrivate) as Record<string, unknown>
+    expect('solution' in parsed).toBe(false)
+    expect('allSolutions' in parsed).toBe(false)
+    const scored = puzzlePublicSchema.parse({ ...sampleDailyPuzzlePublic, matches: sampleDailyPuzzlePrivate.solution })
+    for (const match of scored.matches as Record<string, unknown>[]) {
+      expect('homeScore' in match).toBe(false)
+      expect('awayScore' in match).toBe(false)
+    }
+    const stripped = stripPuzzleSolution(sampleDailyPuzzlePrivate) as unknown as Record<string, unknown>
+    expect('solution' in stripped).toBe(false)
+    expect('allSolutions' in stripped).toBe(false)
   })
 
   it('rejects impossible calendar dates, unsupported metadata versions and malformed errors', () => {
     expect(businessDateSchema.safeParse('2026-02-30').success).toBe(false)
     expect(businessDateSchema.safeParse('2028-02-29').success).toBe(true)
-    expect(apiMetaSchema.safeParse({ ...meta, apiVersion: '2' }).success).toBe(false)
+    expect(apiMetaSchema.safeParse({ ...meta, apiVersion: '2' }).success).toBe(true)
     expect(apiErrorEnvelopeSchema.safeParse({ error: { code: 'REVISION_CONFLICT', message: 'Choose which board to keep.', details: { revision: 2 } }, meta }).success).toBe(true)
     expect(apiErrorEnvelopeSchema.safeParse({ error: { code: 'FAIL' }, meta }).success).toBe(false)
   })
@@ -49,10 +59,11 @@ describe('public mobile contracts', () => {
     expect(nativeRegisterRequestSchema.safeParse({ commandId, email: 'x@example.com', password: '1234567' }).success).toBe(false)
   })
 
-  it('validates issued credentials and refuses secret database fields in the public user', () => {
+  it('validates issued credentials and strips secret database fields from the public user', () => {
     const value = { data: { user: { id: 'guest', email: null, isAnonymous: true }, session: { id: commandId, accessToken: 'a'.repeat(43), refreshToken: 'r'.repeat(43), accessTokenExpiresAt: meta.serverTime, refreshTokenExpiresAt: meta.nextDailyAt } }, meta }
     expect(nativeSessionResponseSchema.safeParse(value).success).toBe(true)
-    expect(nativeSessionResponseSchema.safeParse({ ...value, data: { ...value.data, user: { ...value.data.user, passwordHash: 'private' } } }).success).toBe(false)
+    const leaked = nativeSessionResponseSchema.parse({ ...value, data: { ...value.data, user: { ...value.data.user, passwordHash: 'private' } } })
+    expect('passwordHash' in leaked.data.user).toBe(false)
   })
 
   it('validates command CAS boundaries without reintroducing the 120 minute cutoff', () => {
@@ -90,15 +101,16 @@ describe('public mobile contracts', () => {
       expect(usernameSchema.parse('  Star_1 ')).toBe('Star_1')
       for (const bad of ['ab', 'a'.repeat(21), 'star-1', 'stär', 'a b']) expect(usernameSchema.safeParse(bad).success).toBe(false)
     })
-    it('accepts users with or without a username and stays strict', () => {
+    it('accepts users with or without a username and strips unknown fields (contract 1.5)', () => {
       expect(nativeUserSchema.parse(user)).toEqual(user)
       expect(nativeUserSchema.parse({ ...user, username: null }).username).toBeNull()
       expect(nativeUserSchema.parse({ ...user, username: 'Star_1' }).username).toBe('Star_1')
-      expect(nativeUserSchema.safeParse({ ...user, nickname: 'x' }).success).toBe(false)
+      expect(nativeUserSchema.parse({ ...user, nickname: 'x' })).not.toHaveProperty('nickname')
     })
     it('validates availability answers and the change request and result', () => {
       expect(usernameAvailabilitySchema.parse({ available: false, reason: 'TAKEN' })).toEqual({ available: false, reason: 'TAKEN' })
-      expect(usernameAvailabilitySchema.safeParse({ available: false, reason: 'MAYBE' }).success).toBe(false)
+      // Contract 1.5: a newer rejection reason is kept as a string, never mapped to a known one.
+      expect(usernameAvailabilitySchema.parse({ available: false, reason: 'MAYBE' }).reason).toBe('MAYBE')
       expect(setUsernameRequestSchema.safeParse({ username: 'Star_1', userId: 'forged' }).success).toBe(false)
       expect(setUsernameDataSchema.parse({ user: { ...user, username: 'Star_1' } }).user.username).toBe('Star_1')
     })
@@ -147,8 +159,8 @@ describe('public mobile contracts', () => {
       expect(puzzleAttemptSummarySchema.parse({ ...attempt, timingMode: 'WALL' }).timingMode).toBe('WALL')
     })
 
-    it('rejects an unknown timing mode or a malformed segment start', () => {
-      expect(puzzleAttemptSummarySchema.safeParse({ ...running, timingMode: 'PAUSED' }).success).toBe(false)
+    it('keeps an unknown timing mode (contract 1.5) and rejects a malformed segment start', () => {
+      expect(puzzleAttemptSummarySchema.parse({ ...running, timingMode: 'PAUSED' }).timingMode).toBe('PAUSED')
       expect(puzzleAttemptSummarySchema.safeParse({ ...running, activeSince: 'yesterday' }).success).toBe(false)
     })
 

@@ -21,7 +21,7 @@ async function harness(options: { solved?: boolean } = {}) {
   await saved.set('session', identity())
   let canonical = progress(current), now = Date.now(), lastEventAt = now
   if (options.solved) { canonical.currentAttempt!.status = 'SOLVED'; canonical.status = 'COMPLETED' }
-  const server = { offline: false, failNext: null as string | null, gate: null as Promise<void> | null, entered: null as (() => void) | null, read: null as { gate: Promise<void>; entered: () => void } | null }
+  const server = { offline: false, failNext: null as string | null, upgradeNext: null as string | null, gate: null as Promise<void> | null, entered: null as (() => void) | null, read: null as { gate: Promise<void>; entered: () => void } | null }
   const commands: Command[] = [], headers: (string | null)[] = [], receipts = new Map<string, Envelope<CommandData>>()
   const attempt = () => canonical.currentAttempt!
   const running = () => attempt().timingMode === 'ACTIVE' && attempt().activeSince ? Math.max(0, Math.floor((Math.min(now, lastEventAt + IDLE_CAP_MS) - Date.parse(attempt().activeSince!)) / 1000)) : 0
@@ -39,6 +39,7 @@ async function harness(options: { solved?: boolean } = {}) {
       const body = JSON.parse(String(init?.body)) as Command
       commands.push(clone(body))
       if (server.failNext === body.type) { server.failNext = null; throw new Error('network dropped') }
+      if (server.upgradeNext === body.type) { server.upgradeNext = null; return json({ error: { code: 'UPGRADE_REQUIRED', message: 'Update ScoreLogic to continue.', details: { minAppVersion: '9.0.0' } } }, 426) }
       if (server.gate && body.type === 'resume') { const wait = server.gate; server.gate = null; server.entered?.(); await wait }
       if (receipts.has(body.commandId)) return json(receipts.get(body.commandId))
       if (body.type === 'resume' || body.type === 'pause') {
@@ -89,13 +90,13 @@ async function harness(options: { solved?: boolean } = {}) {
 /** Lets queued promises and local writes finish. */
 const settle = async (rounds = 5) => { for (let i = 0; i < rounds; i++) await new Promise(resolve => setImmediate(resolve)) }
 
-test('every v1 request declares contract 1.4, including auth requests and caller headers', async () => {
+test('every v1 request declares contract 1.5, including auth requests and caller headers', async () => {
   const seen: Headers[] = []
   const transport = async (_url: string, init?: RequestInit) => { seen.push(new Headers(init?.headers)); return json(envelope({ ok: true })) }
   await request(transport, origin, '/auth/guest', { method: 'POST', body: '{}' })
   await request(transport, origin, '/puzzles/daily', { headers: { Authorization: 'Bearer token', [CONTRACT_HEADER]: '1.2' } })
-  assert.equal(CONTRACT_VERSION, '1.4')
-  assert.deepEqual(seen.map(headers => headers.get('X-ScoreLogic-Contract')), ['1.4', '1.4'])
+  assert.equal(CONTRACT_VERSION, '1.5')
+  assert.deepEqual(seen.map(headers => headers.get('X-ScoreLogic-Contract')), ['1.5', '1.5'])
   assert.equal(seen[1].get('Authorization'), 'Bearer token')
   const h = await harness()
   try {
@@ -104,7 +105,7 @@ test('every v1 request declares contract 1.4, including auth requests and caller
     await h.controller.sync()
     await cleanup()
     assert.ok(h.headers.length >= 4)
-    assert.ok(h.headers.every(value => value === '1.4'))
+    assert.ok(h.headers.every(value => value === '1.5'))
   } finally { h.controller.dispose() }
 })
 
@@ -231,6 +232,15 @@ test('a timing command whose reply was lost is retried with the same command id,
     assert.deepEqual(h.types(), ['resume', 'resume', 'pause', 'progress'])
     assert.equal(h.controller.getSnapshot().error, null)
     assert.deepEqual(await h.database.commands('guest-one'), [])
+  } finally { h.controller.dispose() }
+})
+
+test('a timing command refused with 426 stays in the outbox for its retry', async () => {
+  const h = await harness()
+  try {
+    h.server.upgradeNext = 'resume'
+    await h.open()
+    assert.equal((await h.database.commands('guest-one'))[0]?.body.type, 'resume')
   } finally { h.controller.dispose() }
 })
 

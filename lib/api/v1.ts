@@ -8,30 +8,16 @@ import { NativeAuthError } from '@/lib/auth/native/errors'
 import { requireNativeRequest } from '@/lib/auth/native/request'
 import { captureServerError } from '@/lib/observability/server'
 import { PuzzleMutationConflict } from '@/lib/services/puzzle-mutations'
-import { addBusinessDateDays, resolveBusinessDate } from '@/lib/time/businessDate'
+import { apiMeta } from '@/lib/api/v1-meta'
 
-const timeZone = 'Europe/Istanbul' as const
-let nextDateCache: { date: string; next: string } | undefined
-export function apiMeta(now = new Date()) {
-  const businessDate = resolveBusinessDate(now, timeZone)
-  if (nextDateCache?.date !== businessDate) {
-    // Resolve the timezone boundary through Intl, without assuming a UTC offset.
-    const target = addBusinessDateDays(businessDate, 1)
-    let low = now.getTime(), high = low + 30 * 3_600_000
-    while (high - low > 1) {
-      const middle = Math.floor((low + high) / 2)
-      if (resolveBusinessDate(new Date(middle), timeZone) < target) low = middle
-      else high = middle
-    }
-    nextDateCache = { date: businessDate, next: new Date(high).toISOString() }
-  }
-  return { apiVersion: '1' as const, serverTime: now.toISOString(), businessDate, timeZone, nextDailyAt: nextDateCache.next }
-}
+export { apiMeta }
 // Client contract capability. Installed apps parse attempt summaries and progress strictly, so every field
 // added after their contract is removed from v1 responses unless the request declares
 // `X-ScoreLogic-Contract` at or above the version that introduced it:
 //   1.3: attempt `timingMode`, `activeSince` (server-measured active play time)
 //   1.4: attempt `stars`, progress / progress item `bestStars` (stars-v1), native user `username`
+//   1.5: clients parse responses tolerantly (unknown fields stripped, unknown enum values kept),
+//        so nothing newer than 1.4 needs stripping for them.
 // Stored command receipts keep the full shape; stripping happens when serializing.
 export const CONTRACT_HEADER = 'x-scorelogic-contract'
 export const ACTIVE_TIMING_CONTRACT = '1.3'

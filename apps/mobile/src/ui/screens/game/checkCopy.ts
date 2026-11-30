@@ -12,5 +12,7 @@ export function checkToast(feedback: Feedback): string {
     case 'ERROR_COUNT': { const n = feedback.errorCount ?? 0; return n === 1 ? '1 score is off' : `${n} scores are off` }
     case 'CORRECTNESS_ONLY': return 'Not quite yet'
     case 'CONSTRAINT_VIOLATIONS': return "Some teams don't add up yet"
+    // A disclosure mode from a newer server: no classification, only the generic result.
+    default: return 'Not quite yet'
   }
 }

@@ -5,6 +5,7 @@ import { campaignResponseSchema, puzzleDataSchema } from '@scorelogic/contracts'
 import { Card, IconButton, Txt } from '../../kit/index.ts'
 import { packOrder } from '../../../core/player.ts'
 import { continueTarget, packSummary, type ContinueTarget } from '../../../core/game-view.ts'
+import { hasUnknownCatalogItems } from '../../../core/puzzle.ts'
 import type { PuzzleData } from '../../../core/types.ts'
 import type { CampaignPack } from '../../navigation/RootStack.tsx'
 import type { Services } from '../../services.ts'
@@ -79,6 +80,7 @@ export function HomeScreen({ services, onStats, onAccount, onGame, onPack, onSol
         <Card style={styles.packs}>
           {packOrder.map((pack, index) => <PackRow key={pack} pack={pack} solved={counts[index]} last={index === packOrder.length - 1} onPress={() => onPack(pack)} />)}
         </Card>
+        {hasUnknownCatalogItems(puzzles) && <Txt variant="label" color={color.muted}>Some levels need a newer version of ScoreLogic.</Txt>}
       </ScrollView>
       )}
     </View>

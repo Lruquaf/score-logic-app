@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react'
-import { StatusBar } from 'react-native'
+import { Platform, StatusBar } from 'react-native'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
 import { useFonts } from 'expo-font'
-import { nativeSessionDataSchema } from '@scorelogic/contracts'
+import { CONTRACTS_VERSION, nativeSessionDataSchema } from '@scorelogic/contracts'
+import app from '../package.json'
+import { clientIdentity, withClientHeader } from './core/http'
 import { initDiagnostics } from './diagnostics'
 import { CrashBoundary } from './ui/CrashBoundary'
 import { mobileConfig } from './config'
@@ -25,7 +27,8 @@ function openServices(): Promise<Services> {
     initDiagnostics()
     const namespace = environmentNamespace(config.apiOrigin)
     const store = await openDraftStore(namespace)
-    const client = new SessionClient(config.apiOrigin, secureVault(namespace), randomSource, nativeSessionDataSchema)
+    const identity = clientIdentity(Platform.OS === 'ios' || Platform.OS === 'android' ? Platform.OS : 'web', app.version, CONTRACTS_VERSION)
+    const client = new SessionClient(config.apiOrigin, secureVault(namespace), randomSource, nativeSessionDataSchema, withClientHeader((input, init) => fetch(input, init), identity))
     const controller = new PuzzleController(client, store, randomSource)
     const runtime = new MobileRuntime(client, store, controller)
     const lifecycle = new LifecycleCoordinator(controller)
@@ -55,5 +58,5 @@ export default function App() {
         : <FullScreenState icon="timer" title="Opening ScoreLogic" pendingLabel="Restoring your session and saved data" actions={[]} />}
   </SafeAreaProvider>
 }
-const failureTitles = { offline: 'You are offline', session: 'Restore your session', maintenance: 'The service is temporarily unavailable', storage: 'Your saved data needs attention', request: 'Could not continue' } as const
+const failureTitles = { offline: 'You are offline', session: 'Restore your session', maintenance: 'The service is temporarily unavailable', storage: 'Your saved data needs attention', request: 'Could not continue', upgrade: 'Update ScoreLogic to continue' } as const
 function titleFor(error: unknown) { return failureTitles[failureKind(error)] }
