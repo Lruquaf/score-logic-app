@@ -241,6 +241,16 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     expect(second.body.data.revision).toBe(first.body.data.revision + 1)
   })
 
+  it('resumes the active attempt without consuming the revision another device is editing from', async () => {
+    const initial = await start()
+    const resumed = await command('attempt', { kind: 'STANDARD', forceNew: false }, initial.revision)
+    expect(resumed.status).toBe(200)
+    expect(resumed.body.data.revision).toBe(initial.revision)
+    expect(resumed.body.data.result.attempt.id).toBe(initial.result.attempt.id)
+    const hint = await command('hint', { attemptId: initial.result.attempt.id, hintType: 'reveal', expectedHintCount: 0 }, initial.revision)
+    expect(hint.status).toBe(200)
+  })
+
   it('replays a lost legacy web hint response before checking its now-stale base revision', async () => {
     const initial = await start(), requestId = randomUUID()
     const body = { attemptId: initial.result.attempt.id, requestId, expectedHintCount: 0, hintType: 'reveal', currentInputs: {} }

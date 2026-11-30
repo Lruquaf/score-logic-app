@@ -127,7 +127,7 @@ export async function startOrResumePuzzleAttempt(params: {
   forceNew: boolean
   initialState: PuzzleProgressState
 }) {
-  return runPuzzleMutation(params.userId, params.puzzleId, async (tx) => {
+  return runPuzzleMutation(params.userId, params.puzzleId, async (tx, mutation) => {
     await acquireUserIdentityLocks([params.userId], tx)
     await acquireAttemptLock(params.userId, params.puzzleId, tx)
 
@@ -143,6 +143,8 @@ export async function startOrResumePuzzleAttempt(params: {
         select: puzzleAttemptRuntimeSelect
       })
       if (active) {
+        // Resuming changes no board state, so it must not consume the revision.
+        mutation.unchanged()
         return mapPuzzleAttemptSummary(active)
       }
     }
