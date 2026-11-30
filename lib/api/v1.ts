@@ -7,6 +7,7 @@ import { InvalidJsonBodyError, RequestBodyTooLargeError } from '@/lib/api/body'
 import { NativeAuthError } from '@/lib/auth/native/errors'
 import { requireNativeRequest } from '@/lib/auth/native/request'
 import { captureServerError } from '@/lib/observability/server'
+import { enforceRateLimit, hashIdentifier, RATE_LIMIT_RULES } from '@/lib/security/rate-limit'
 import { PuzzleMutationConflict } from '@/lib/services/puzzle-mutations'
 import { apiMeta } from '@/lib/api/v1-meta'
 
@@ -97,7 +98,9 @@ export async function adaptLegacyResponse(response: Response) {
 export async function v1Read<Args extends unknown[]>(request: NextRequest, handler: (request: NextRequest, ...args: Args) => Promise<Response>, ...args: Args) {
   return withClientContract(request, async () => {
     try {
-      await requireNativeRequest(request)
+      const principal = await requireNativeRequest(request)
+      const limit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.read, key: `read:${hashIdentifier(principal.userId)}` })
+      if (limit.response) return await adaptLegacyResponse(limit.response)
       return await adaptLegacyResponse(await handler(request, ...args))
     } catch (error) { return v1Caught(error, 'Native API read') }
   })
