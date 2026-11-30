@@ -1,47 +1,24 @@
 import type { Match, MatchSolution, Standing } from '@/lib/engine/types'
+import {
+  applyScoreToStats,
+  computeStats,
+  createStatsMap,
+  DEFAULT_MAX_GOALS_PER_MATCH,
+  type ComputedTeamStats,
+  type ScoreMap,
+  type ScoreValue
+} from '@/lib/board/partialValidation'
 
-export const DEFAULT_MAX_GOALS_PER_MATCH = 6
-
-export interface ScoreValue {
-  home: number
-  away: number
-}
-
-export type ScoreMap = Map<string, ScoreValue>
-
-export interface ComputedTeamStats {
-  played: number
-  won: number
-  drawn: number
-  lost: number
-  goalsFor: number
-  goalsAgainst: number
-  goalDiff: number
-  points: number
-}
-
-export function createEmptyStats(): ComputedTeamStats {
-  return {
-    played: 0,
-    won: 0,
-    drawn: 0,
-    lost: 0,
-    goalsFor: 0,
-    goalsAgainst: 0,
-    goalDiff: 0,
-    points: 0
-  }
-}
-
-export function createStatsMap(standings: Standing[]): Map<string, ComputedTeamStats> {
-  const stats = new Map<string, ComputedTeamStats>()
-
-  for (const standing of standings) {
-    stats.set(standing.teamId, createEmptyStats())
-  }
-
-  return stats
-}
+export {
+  applyScoreToStats,
+  computeStats,
+  createEmptyStats,
+  createStatsMap,
+  DEFAULT_MAX_GOALS_PER_MATCH,
+  type ComputedTeamStats,
+  type ScoreMap,
+  type ScoreValue
+} from '@/lib/board/partialValidation'
 
 export function cloneStatsMap(
   stats: ReadonlyMap<string, ComputedTeamStats>
@@ -49,44 +26,6 @@ export function cloneStatsMap(
   return new Map(
     [...stats.entries()].map(([teamId, teamStats]) => [teamId, { ...teamStats }])
   )
-}
-
-export function applyScoreToStats(
-  stats: Map<string, ComputedTeamStats>,
-  match: Pick<Match, 'homeTeamId' | 'awayTeamId'>,
-  score: ScoreValue
-) {
-  const home = stats.get(match.homeTeamId)
-  const away = stats.get(match.awayTeamId)
-
-  if (!home || !away) {
-    throw new Error(`Unknown team in match: ${match.homeTeamId} vs ${match.awayTeamId}`)
-  }
-
-  home.played += 1
-  away.played += 1
-  home.goalsFor += score.home
-  home.goalsAgainst += score.away
-  away.goalsFor += score.away
-  away.goalsAgainst += score.home
-
-  if (score.home > score.away) {
-    home.won += 1
-    home.points += 3
-    away.lost += 1
-  } else if (score.home < score.away) {
-    away.won += 1
-    away.points += 3
-    home.lost += 1
-  } else {
-    home.drawn += 1
-    away.drawn += 1
-    home.points += 1
-    away.points += 1
-  }
-
-  home.goalDiff = home.goalsFor - home.goalsAgainst
-  away.goalDiff = away.goalsFor - away.goalsAgainst
 }
 
 export function revertScoreFromStats(
@@ -125,23 +64,6 @@ export function revertScoreFromStats(
 
   home.goalDiff = home.goalsFor - home.goalsAgainst
   away.goalDiff = away.goalsFor - away.goalsAgainst
-}
-
-export function computeStats(
-  standings: Standing[],
-  matches: Match[],
-  scores: ReadonlyMap<string, ScoreValue>
-): Map<string, ComputedTeamStats> {
-  const stats = createStatsMap(standings)
-
-  for (const match of matches) {
-    const score = scores.get(match.id)
-    if (!score) continue
-
-    applyScoreToStats(stats, match, score)
-  }
-
-  return stats
 }
 
 export function isTeamStateFeasible(

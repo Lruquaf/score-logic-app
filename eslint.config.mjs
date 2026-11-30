@@ -14,6 +14,16 @@ export default defineConfig([
     }
   },
   {
+    // The puzzle engine is server-only. Client code uses the client-safe
+    // `@/lib/board/partialValidation` module instead.
+    files: ['app/**/*.tsx', 'components/**/*.{ts,tsx}', 'hooks/**/*.{ts,tsx}', 'store/**/*.{ts,tsx}', 'lib/api/client.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ group: ['@/lib/engine', '@/lib/engine/*'], message: 'lib/engine is server-only. Use @/lib/board/partialValidation in client code.' }]
+      }]
+    }
+  },
+  {
     // Expo's web entry uses React Native Web rather than the Next.js router.
     files: ['apps/mobile/**/*.{ts,tsx}'],
     rules: { '@next/next/no-html-link-for-pages': 'off' }
