@@ -7,6 +7,9 @@ export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: false,
   workers: 1,
+  // CI runs against `next dev`: a Turbopack rebuild broadcasts a Fast Refresh to the open
+  // page and can swallow an in-flight click. One retry absorbs that; flaky tests stay reported.
+  retries: process.env.CI ? 1 : 0,
   expect: {
     timeout: 15_000
   },
