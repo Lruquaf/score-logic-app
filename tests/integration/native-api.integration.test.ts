@@ -296,6 +296,28 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     } finally { puzzle = original }
   })
 
+  it('returns top-level violations only when the feedback mode allows them', async () => {
+    const inputs = Object.fromEntries(puzzle.matches.map(match => [match.id, { home: 0, away: 0 }]))
+    const check = async () => {
+      const initial = await start()
+      const result = await command('submit', { attemptId: initial.result.attempt.id, inputs }, initial.revision)
+      expect(result.status).toBe(200)
+      return result.body.data.result
+    }
+    const detailed = await check()
+    expect(detailed.feedback.mode).toBe('CONSTRAINT_VIOLATIONS')
+    expect(detailed.violations.length).toBeGreaterThan(0)
+    await prisma.puzzle.update({ where: { id: puzzle.id }, data: { difficulty: 'HARD' } })
+    try {
+      identity = await newGuest()
+      const hard = await check()
+      expect(hard.feedback.mode).toBe('ERROR_COUNT')
+      expect(hard.violations).toEqual([])
+    } finally {
+      await prisma.puzzle.update({ where: { id: puzzle.id }, data: { difficulty: puzzle.difficulty } })
+    }
+  })
+
   it('accepts Check and Reveal after 120 minutes and uses the server attempt clock', async () => {
     const initial = await start()
     await prisma.puzzleAttempt.update({ where: { id: initial.result.attempt.id }, data: { startedAt: new Date(Date.now() - 121 * 60_000) } })
