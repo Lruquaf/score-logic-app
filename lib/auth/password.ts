@@ -47,11 +47,14 @@ export async function hashPassword(password: string) {
   return `${HASH_PREFIX}$${salt}$${hash.toString('hex')}`
 }
 
-export async function verifyPassword(password: string, storedHash: string | null | undefined) {
-  if (!storedHash) return false
+// Checked when there is no usable stored hash, so a missing account costs the
+// same scrypt work as a wrong password and login timing does not reveal emails.
+const DUMMY_HASH = [HASH_PREFIX, '0'.repeat(32), '0'.repeat(KEY_LENGTH * 2)].join('$')
 
-  const [prefix, salt, hashHex] = storedHash.split('$')
+export async function verifyPassword(password: string, storedHash: string | null | undefined) {
+  const [prefix, salt, hashHex] = (storedHash ?? '').split('$')
   if (prefix !== HASH_PREFIX || !salt || !hashHex) {
+    await verifyPassword(password, DUMMY_HASH)
     return false
   }
 

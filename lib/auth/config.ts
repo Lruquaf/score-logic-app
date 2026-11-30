@@ -52,7 +52,8 @@ export function buildAuthConfig(request?: NextRequest): NextAuthConfig {
           }
         })
 
-        if (!user || !(await verifyPassword(password, user.passwordHash))) {
+        // Verify first: a missing user still pays for one scrypt run.
+        if (!(await verifyPassword(password, user?.passwordHash)) || !user) {
           await recordLoginFailure(email).catch(() => undefined)
           return null
         }
