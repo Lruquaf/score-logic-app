@@ -1,13 +1,23 @@
 import type { NextAuthConfig } from 'next-auth'
 import type { NextRequest } from 'next/server'
 import Credentials from 'next-auth/providers/credentials'
+import { cookies } from 'next/headers'
 import { PrismaAdapter } from '@auth/prisma-adapter'
 
-import { getAnonymousCookieValue, mergeAnonymousProgress } from '@/lib/auth/anonymous'
+import { ANON_COOKIE, getAnonymousCookieValue, mergeAnonymousProgress } from '@/lib/auth/anonymous'
+import { AnonymousMergeConflictError } from '@/lib/auth/anonymousMerge'
 import { getAuthSecret } from '@/lib/auth/env'
 import { normalizeEmail, verifyPassword } from '@/lib/auth/password'
 import { prisma } from '@/lib/db/prisma'
 import { isLoginLocked, RateLimitBackendUnavailableError, recordLoginFailure } from '@/lib/security/rate-limit'
+
+async function clearStaleAnonymousCookie() {
+  try {
+    ;(await cookies()).delete(ANON_COOKIE)
+  } catch {
+    // Outside a route handler there is no response; the next session request clears it.
+  }
+}
 
 export function buildAuthConfig(request?: NextRequest): NextAuthConfig {
   const providers: NonNullable<NextAuthConfig['providers']> = [
@@ -71,7 +81,13 @@ export function buildAuthConfig(request?: NextRequest): NextAuthConfig {
           return true
         }
 
-        await mergeAnonymousProgress(anonymousUserId, user.id)
+        try {
+          await mergeAnonymousProgress(anonymousUserId, user.id)
+        } catch (error) {
+          // A stale guest cookie already merged into another account must not block sign-in.
+          if (!(error instanceof AnonymousMergeConflictError)) throw error
+          await clearStaleAnonymousCookie()
+        }
 
         return true
       },
