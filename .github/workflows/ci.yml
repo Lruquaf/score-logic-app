@@ -153,6 +153,14 @@ jobs:
       - name: Run E2E tests
         run: npm run test:e2e
 
+      - name: Upload E2E failure traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-traces
+          path: test-results/
+          retention-days: 7
+
       - name: Run bounded application load test
         env:
           LOAD_TEST_DURATION_SECONDS: 10
