@@ -1,4 +1,4 @@
-import type { ConstraintViolation } from '@/lib/engine/types'
+import type { ConstraintViolation } from '@/lib/board/partialValidation'
 import type { AnalyzeBoardResponse } from '@/lib/contracts/boardAnalysis'
 import type {
   HintType,

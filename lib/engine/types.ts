@@ -18,12 +18,7 @@ export interface PuzzleSolution {
   matches: MatchSolution[]
 }
 
-export interface ConstraintViolation {
-  type: 'POINTS' | 'GOALS_FOR' | 'GOALS_AGAINST' | 'GOAL_DIFF' | 'WIN_LOSS'
-  teamId: string
-  message: string
-  severity: 'error' | 'warning'
-}
+export type { ConstraintViolation } from '@/lib/board/partialValidation'
 
 export interface GeneratedPuzzle {
   standings: Standing[]

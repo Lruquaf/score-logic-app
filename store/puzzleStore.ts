@@ -17,8 +17,7 @@ import type {
 } from '@/lib/contracts/progress'
 import type { MatchSolutionDTO, PuzzlePublicDTO } from '@/lib/contracts/puzzle'
 import type { SubmitFeedback } from '@/lib/contracts/submit'
-import type { ConstraintViolation } from '@/lib/engine/types'
-import { validatePartialSolution } from '@/lib/engine/validator'
+import { validatePartialSolution, type ConstraintViolation } from '@/lib/board/partialValidation'
 import { buildProgressState as buildLegacyProgressState } from '@/lib/utils/progress-state'
 
 export type PuzzlePhase =
