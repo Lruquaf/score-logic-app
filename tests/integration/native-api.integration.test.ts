@@ -451,6 +451,15 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     expect(mismatch.status).toBe(409)
   })
 
+  it('rate-limits unauthenticated deletion recovery per client IP before looking up the proof', async () => {
+    const ip = `198.51.100.${Math.floor(Math.random() * 200) + 1}`
+    const attempt = () => deleteAccount(new NextRequest(`${origin}/api/v1/account/delete`, { method: 'POST', headers: { 'x-forwarded-for': ip }, body: JSON.stringify({ commandId: randomUUID(), deletionSecret: randomBytes(32).toString('base64url'), confirmation: 'DELETE' }) }))
+    for (let index = 0; index < 20; index += 1) expect((await attempt()).status).not.toBe(429)
+    const limited = await attempt()
+    expect(limited.status).toBe(429)
+    expect(limited.headers.get('retry-after')).toMatch(/^\d+$/)
+  })
+
   it('requires same origin and password for account deletion; old web and native sessions lose access', async () => {
     identity = await account()
     const cookie = await encode({ token: { userId: identity.user.id }, secret: getAuthSecret(), salt: 'authjs.session-token' })
