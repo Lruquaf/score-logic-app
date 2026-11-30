@@ -132,13 +132,14 @@ async function handle(
         puzzle.allSolutions
       )
       const isCorrect = validation.isCorrect
-      const violations = isCorrect ? [] : validation.violations
       const feedback = buildSubmitFeedback({
         puzzle,
         userInputs: inputMap,
         isCorrect,
         violations: validation.violations
       })
+      // The feedback mode decides how much detail is allowed (none for ERROR_COUNT / CORRECTNESS_ONLY).
+      const violations = feedback.violations
       setMutationPresentation({ isCorrect, violations, feedback })
       const submission = await registerPuzzleSubmission(
         {
