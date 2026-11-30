@@ -87,6 +87,27 @@ export const puzzleCommandResultSchema = z.object({
 export const puzzleCommandResponseSchema = successEnvelopeSchema(puzzleCommandResultSchema)
 export const puzzleCommandReceiptResponseSchema = puzzleCommandResponseSchema
 
+// 409 CONFLICT `error.details` for puzzle commands, keyed by `reason`. Unknown
+// future reasons parse through the open fallback; branch with `isKnown`.
+export const PUZZLE_CONFLICT_REASON_VALUES = [
+  'REVISION_REQUIRED', 'REVISION_CONFLICT', 'COMMAND_ID_REUSE', 'HINT_STATE_CHANGED',
+  'ATTEMPT_NOT_FOUND', 'ATTEMPT_TERMINAL', 'IDEMPOTENCY_KEY_REUSE', 'STALE_PROGRESS'
+] as const
+const knownConflictDetailsSchema = z.discriminatedUnion('reason', [
+  z.object({
+    reason: z.enum(['REVISION_REQUIRED', 'REVISION_CONFLICT']),
+    expectedRevision: revisionSchema.nullable(), actualRevision: revisionSchema,
+    progress: puzzleProgressEnvelopeSchema.nullable()
+  }),
+  z.object({ reason: z.literal('HINT_STATE_CHANGED'), actualHintCount: z.number().int().min(0) }),
+  z.object({ reason: z.enum(['COMMAND_ID_REUSE', 'ATTEMPT_NOT_FOUND', 'ATTEMPT_TERMINAL', 'IDEMPOTENCY_KEY_REUSE', 'STALE_PROGRESS']) })
+])
+export const conflictDetailsSchema = z.union([
+  knownConflictDetailsSchema,
+  z.object({ reason: z.string().min(1).max(64) })
+])
+export type ConflictDetails = z.infer<typeof conflictDetailsSchema>
+
 export type PuzzleCommand = z.infer<typeof puzzleCommandSchema>
 export type PuzzleCommandResult = z.infer<typeof puzzleCommandResultSchema>
 export type PuzzleMutationResult = z.infer<typeof puzzleMutationResultSchema>

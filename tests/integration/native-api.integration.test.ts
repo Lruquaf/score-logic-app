@@ -17,7 +17,7 @@ import { GET as getNativeStats } from '@/app/api/v1/user/stats/route'
 import { GET as getStats } from '@/app/api/user/stats/route'
 import { PUT as webSave } from '@/app/api/puzzles/[id]/progress/route'
 import { POST as webHint } from '@/app/api/puzzles/[id]/hint/route'
-import { puzzleCommandResponseSchema, puzzleResponseSchema, nativeSessionResponseSchema } from '@/packages/contracts/src'
+import { conflictDetailsSchema, puzzleCommandResponseSchema, puzzleResponseSchema, nativeSessionResponseSchema } from '@/packages/contracts/src'
 
 describe('versioned native API with canonical PostgreSQL transactions', () => {
   let puzzle: PuzzlePrivateDTO
@@ -131,7 +131,12 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     expect((await own.json()).data).toEqual(results[0].body.data)
     const other = await newGuest()
     expect((await nativeCommandReceipt(request(`/receipt/${commandId}`, undefined, other.session.accessToken), puzzle.id, commandId)).status).toBe(404)
-    expect((await command('hint', { ...payload, expectedHintCount: 1 }, progress.revision, commandId)).status).toBe(409)
+    const reused = await command('hint', { ...payload, expectedHintCount: 1 }, progress.revision, commandId)
+    expect(reused.status).toBe(409)
+    expect(conflictDetailsSchema.parse(reused.body.error.details).reason).toBe('COMMAND_ID_REUSE')
+    const stale = await command('hint', payload, progress.revision)
+    expect(stale.status).toBe(409)
+    expect(conflictDetailsSchema.parse(stale.body.error.details)).toEqual({ reason: 'HINT_STATE_CHANGED', actualHintCount: 1 })
   })
 
   it('returns a structured conflict when concurrent commands reuse one id with different payloads', async () => {
@@ -156,7 +161,7 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     expect(results.map(r => r.status).sort()).toEqual([200, 409])
     expect(await prisma.puzzleCommand.count({ where: { userId: identity.user.id, commandId: { in: ids } } })).toBe(1)
     const conflict = results.find(r => r.status === 409)!.body.error.details
-    expect(conflict.reason).toBe('REVISION_CONFLICT')
+    expect(conflictDetailsSchema.parse(conflict).reason).toBe('REVISION_CONFLICT')
     expect(conflict.progress.hintsUsed).toBe(1)
   })
 

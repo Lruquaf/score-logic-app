@@ -35,7 +35,9 @@ import { buildProgressState } from '@/lib/utils/progress-state'
 import { applyLockedInputs } from '@/lib/services/puzzle-handlers/locked-inputs'
 import { hintRequestSchema, puzzleIdSchema } from '@/lib/validations'
 
-class HintStateChangedError extends Error {}
+class HintStateChangedError extends Error {
+  constructor(message: string, public actualHintCount: number) { super(message) }
+}
 
 function normalizeRevealedCells(cells: RevealedScoreCell[]) {
   const seen = new Set<string>()
@@ -106,7 +108,7 @@ async function handle(
         if (saved?.response) return saved.response
       }
       if (body.expectedHintCount !== undefined && body.expectedHintCount !== attempt.hintsUsed) {
-        throw new HintStateChangedError('Another hint was already applied. Review the updated board before requesting another.')
+        throw new HintStateChangedError('Another hint was already applied. Review the updated board before requesting another.', attempt.hintsUsed)
       }
 
       const previous = mapAttemptProgressState(attempt)
@@ -249,7 +251,7 @@ async function handle(
     const mutationError = puzzleMutationErrorResponse(error)
     if (mutationError) return mutationError
     if (error instanceof HintStateChangedError) {
-      return errorResponse(409, 'CONFLICT', error.message, { reason: 'HINT_STATE_CHANGED' })
+      return errorResponse(409, 'CONFLICT', error.message, { reason: 'HINT_STATE_CHANGED', actualHintCount: error.actualHintCount })
     }
     if (error instanceof AttemptUnavailableError) {
       return errorResponse(409, 'CONFLICT', error.message, {
