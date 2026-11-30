@@ -13,7 +13,8 @@ export default defineConfig({
   use: {
     baseURL: e2eBaseURL,
     ignoreHTTPSErrors: process.env.E2E_IGNORE_HTTPS_ERRORS === 'true',
-    trace: 'on-first-retry'
+    // CI keeps the trace of the first failure; locally only retried tests record one.
+    trace: process.env.CI ? 'retain-on-failure' : 'on-first-retry'
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
