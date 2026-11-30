@@ -89,7 +89,7 @@ export function hasUnknownCatalogItems(puzzles: { campaignPack: string }[]) {
   return puzzles.some(item => !isKnown(CAMPAIGN_PACK_VALUES, item.campaignPack))
 }
 
-export function puzzleLabel(puzzle: Puzzle) {
+export function puzzleLabel(puzzle: Pick<Puzzle, 'mode' | 'dailyDate' | 'campaignPack' | 'campaignLevel'>) {
   if (!isKnown(PUZZLE_MODE_VALUES, puzzle.mode)) return 'Update required'
   return puzzle.mode === 'daily' ? `Daily · ${puzzle.dailyDate}` : `${puzzle.campaignPack ? puzzle.campaignPack.charAt(0) + puzzle.campaignPack.slice(1).toLowerCase() : 'Campaign'} · Level ${puzzle.campaignLevel}`
 }

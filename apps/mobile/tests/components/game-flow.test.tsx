@@ -8,7 +8,7 @@ import { AppRoot } from '../../src/ui/navigation/RootStack'
 import { SheetScope } from '../../src/ui/kit'
 import { MoreSheet } from '../../src/ui/screens/game/sheets/MoreSheet'
 import { checkToast } from '../../src/ui/screens/game/checkCopy'
-import { officialReason } from '../../src/ui/screens/game/GameScreen'
+import { gameTitle, officialReason } from '../../src/ui/screens/game/GameScreen'
 import { SessionClient } from '../../src/core/session'
 import { PuzzleController, editBlockingCommand } from '../../src/core/controller'
 import { LifecycleCoordinator, MobileRuntime } from '../../src/core/runtime'
@@ -16,7 +16,7 @@ import { examplePuzzle } from '../../src/design/fixtures'
 import { color } from '../../src/ui/theme/tokens'
 import type { Feedback, Puzzle } from '../../src/core/types'
 import type { Services } from '../../src/ui/services'
-import { clone, envelope, identity, json, origin, progress, random, store, vault } from '../helpers'
+import { clone, envelope, identity, json, origin, progress, puzzle, random, store, vault } from '../helpers'
 
 beforeEach(() => {
   jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(false)
@@ -83,6 +83,11 @@ async function game() {
 }
 const gone = (testID: string) => waitFor(() => expect(screen.queryByTestId(testID)).toBeNull())
 const tool = (name: string) => screen.getByRole('button', { name, hidden: true })
+
+test('the game title of an unknown future mode reads "Update required", never daily or campaign', () => {
+  expect(gameTitle({ ...puzzle(), mode: 'tournament' })).toBe('Update required')
+  expect(gameTitle({ ...puzzle(), mode: 'daily', dailyDate: '2026-11-21' })).toBe('Daily · 21 Nov')
+})
 
 test('checkToast prefers the server message and otherwise uses the short copy for each mode', () => {
   expect(checkToast(feedback('EXACT_WRONG_CELLS', { message: 'Adjust your home score.' }))).toBe('Adjust your home score.')

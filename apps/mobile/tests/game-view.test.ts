@@ -105,6 +105,12 @@ test('continueTarget ignores given scores and can pick today\'s daily', () => {
   assert.deepEqual(continueTarget([started], catalog, daily), { target: 'daily', title: 'Daily puzzle', elapsedSec: 252, filled: 2, total: 6 })
 })
 
+test('continueTarget titles a puzzle with an unknown future mode "Update required"', () => {
+  const future = { puzzle: { ...puzzle(), mode: 'tournament' }, progress: progress(puzzle()) }
+  const started = draftFor(future.puzzle.id, { m0: [2, 0], m1: [1, 1] }, '2026-11-21T10:00:00.000Z')
+  assert.equal(continueTarget([started], catalog, future)?.title, 'Update required')
+})
+
 test('continueTarget does not count scores missing from a saved draft as filled', () => {
   const draft = draftFor('camp3', { m1: [2, null] }, '2026-11-21T10:00:00.000Z')
   for (const id of ['m2', 'm3', 'm4', 'm5']) draft.snapshot.inputs[id] = {} as Draft['snapshot']['inputs'][string]

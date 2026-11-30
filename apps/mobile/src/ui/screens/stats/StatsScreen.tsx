@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, View } from 'react-native'
 import { userProgressResponseSchema, userStatsDataSchema } from '@scorelogic/contracts'
 import { Button, Card, PressRow, Ring, ScoreboardStrip, Txt } from '../../kit/index.ts'
 import { duration } from '../../../core/player.ts'
+import { puzzleLabel } from '../../../core/puzzle.ts'
 import type { Services } from '../../services.ts'
 import { color, space } from '../../theme/tokens.ts'
 import { usePlayerResource } from '../../usePlayerResource.ts'
@@ -17,8 +18,9 @@ const played = (seconds: number) => {
   const hours = Math.floor(seconds / 3600), minutes = Math.floor((seconds % 3600) / 60)
   return hours ? `${hours}h ${String(minutes).padStart(2, '0')}m` : `${minutes}m`
 }
-const entryName = (entry: Entry) => entry.puzzle.mode === 'daily' ? `daily ${entry.puzzle.dailyDate}` : `${entry.puzzle.campaignPack?.toLowerCase()} level ${entry.puzzle.campaignLevel}`
-const entryTitle = (entry: Entry) => entry.puzzle.mode === 'daily' ? `Daily · ${entry.puzzle.dailyDate}` : `${entry.puzzle.campaignPack?.charAt(0)}${entry.puzzle.campaignPack?.slice(1).toLowerCase()} · Level ${entry.puzzle.campaignLevel}`
+// An unknown future mode reads "Update required", never as a daily or campaign entry.
+const entryTitle = (entry: Entry) => puzzleLabel(entry.puzzle)
+const entryName = (entry: Entry) => entryTitle(entry).replace(' · ', ' ').toLowerCase()
 
 function Row({ label, value, hint, first }: { label: string; value: string; hint?: string; first?: boolean }) {
   return (
