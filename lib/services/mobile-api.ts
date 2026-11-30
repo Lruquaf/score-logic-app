@@ -121,6 +121,9 @@ function assertSameOrigin(request: NextRequest) {
 export async function deleteAccount(request: NextRequest) {
   let proof: { commandId?: string; deletionSecret?: string } | undefined
   try {
+    // Unauthenticated recovery still costs a proof lookup, so limit per client IP before any DB work.
+    const clientLimit = await enforceRateLimit(request, { rule: RATE_LIMIT_RULES.auth, key: `delete-${getAuthClientIdentifier(request)}` })
+    if (clientLimit.response) return await adaptLegacyResponse(clientLimit.response)
     const body = deleteAccountRequestSchema.parse(await readBoundedJson(request, 16_384))
     proof = body
     const recovered = await recoverNativeDeletion(body)
