@@ -113,7 +113,9 @@ jobs:
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/scorelogic_test
       AUTH_SECRET: ci-only-auth-secret-with-at-least-32-characters
-      AUTH_URL: http://127.0.0.1:3100
+      # E2E serves the production build behind a local TLS proxy (scripts/start-e2e-production.mjs).
+      AUTH_URL: https://127.0.0.1:3100
+      E2E_PRODUCTION_SERVER: true
       AUTH_TRUST_HOST: true
       DAILY_TIME_ZONE: Europe/Istanbul
       E2E_PORT: 3100
@@ -149,6 +151,9 @@ jobs:
 
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium webkit
+
+      - name: Build production server for E2E
+        run: npm run build
 
       - name: Run E2E tests
         run: npm run test:e2e
