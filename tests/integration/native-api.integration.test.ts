@@ -14,10 +14,13 @@ import { nativeAuthAction, nativeCommandReceipt, nativePuzzleCommand, deleteAcco
 import { GET as getPuzzle } from '@/app/api/v1/puzzles/[id]/route'
 import { GET as getDaily } from '@/app/api/v1/puzzles/daily/route'
 import { GET as getNativeStats } from '@/app/api/v1/user/stats/route'
+import { GET as getNativeProgress } from '@/app/api/v1/user/progress/route'
+import { GET as getNativeCampaign } from '@/app/api/v1/puzzles/campaign/route'
+import { POST as nativeAnalyze } from '@/app/api/v1/puzzles/[id]/analyze/route'
 import { GET as getStats } from '@/app/api/user/stats/route'
 import { PUT as webSave } from '@/app/api/puzzles/[id]/progress/route'
 import { POST as webHint } from '@/app/api/puzzles/[id]/hint/route'
-import { conflictDetailsSchema, puzzleCommandResponseSchema, puzzleResponseSchema, nativeSessionResponseSchema } from '@/packages/contracts/src'
+import { analyzeBoardResponseSchema, campaignResponseSchema, conflictDetailsSchema, puzzleCommandResponseSchema, puzzleResponseSchema, nativeSessionResponseSchema, userProgressResponseSchema, userStatsResponseSchema } from '@/packages/contracts/src'
 
 describe('versioned native API with canonical PostgreSQL transactions', () => {
   let puzzle: PuzzlePrivateDTO
@@ -92,6 +95,52 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     expect(result.data.puzzle).not.toHaveProperty('solution')
     expect(result.data.puzzle).not.toHaveProperty('allSolutions')
     expect(result.data.progress).toBeNull()
+  })
+
+  it('serves campaign, stats, paged progress and analysis exactly in the contract shape', async () => {
+    const source = sampleDailyPuzzlePrivate
+    const json = (value: unknown) => value as Prisma.InputJsonValue
+    const create = async (data: { contentKey: string; dailyDate?: Date; campaignPack?: 'BEGINNER'; campaignLevel?: number; campaignOrder?: number }) => {
+      const row = await prisma.puzzle.create({ data: {
+      ...data, difficulty: source.difficulty,
+      inferenceSteps: source.inferenceSteps, tableDifficultyScore: source.tableDifficultyScore,
+      presentationDifficultyScore: source.presentationDifficultyScore!, effectiveDifficultyScore: source.effectiveDifficultyScore!,
+      solutionCount: source.solutionCount, teamsConfig: json(source.teams), standings: json(source.standings),
+      matchIds: json(source.matches), solution: json(source.solution), allSolutions: json(source.allSolutions),
+      isActive: true, isTested: true, editorialStatus: 'APPROVED', editorialReviewedAt: new Date(),
+      editorialReviewedBy: 'test:native-contract', activatedAt: new Date()
+      } })
+      extraPuzzles.push(row.id)
+      return row
+    }
+    const second = await create({ contentKey: 'daily:2094-11-20', dailyDate: new Date('2094-11-20T00:00:00Z') })
+    // Analyze Board needs an unlocked Beginner level; content-bootstrap may already have created one.
+    const beginner = await prisma.puzzle.findFirst({ where: { campaignPack: 'BEGINNER', campaignLevel: 1, isActive: true }, select: { id: true } })
+      ?? await create({ contentKey: 'campaign:beginner:1', campaignPack: 'BEGINNER', campaignLevel: 1, campaignOrder: 99_999 })
+    const original = puzzle
+    try {
+      await start()
+      puzzle = (await getPuzzlePrivateById(second.id))!
+      await start()
+    } finally { puzzle = original }
+    // Parsing strips unknown fields, so equality also catches fields the contract does not declare.
+    const exact = async <T,>(response: Response, schema: { parse: (value: unknown) => T }) => {
+      const body = await response.json()
+      expect({ status: response.status, body }).toMatchObject({ status: 200 })
+      const parsed = schema.parse(body)
+      expect(parsed).toEqual(body)
+      return parsed
+    }
+    const first = await exact(await getNativeProgress(request('/api/v1/user/progress?limit=1')), userProgressResponseSchema)
+    expect(first.data.progress!.pageInfo).toMatchObject({ limit: 1, hasMore: true })
+    const cursor = first.data.progress!.pageInfo.nextCursor
+    expect(cursor).toEqual(expect.any(String))
+    const next = await exact(await getNativeProgress(request(`/api/v1/user/progress?limit=1&cursor=${encodeURIComponent(cursor!)}`)), userProgressResponseSchema)
+    expect(next.data.progress!.entries[0].puzzleId).not.toBe(first.data.progress!.entries[0].puzzleId)
+    await exact(await getNativeStats(request('/api/v1/user/stats')), userStatsResponseSchema)
+    await exact(await getNativeCampaign(request('/api/v1/puzzles/campaign')), campaignResponseSchema)
+    const inputs = { [puzzle.matches[0].id]: { home: 1, away: 0 } }
+    await exact(await nativeAnalyze(request(`/api/v1/puzzles/${beginner.id}/analyze`, { inputs }), { params: Promise.resolve({ id: beginner.id }) }), analyzeBoardResponseSchema)
   })
 
   it('requires native bearer identity even with a valid other-account cookie and never lets that cookie override it', async () => {
@@ -305,8 +354,8 @@ describe('versioned native API with canonical PostgreSQL transactions', () => {
     const inputs = Object.fromEntries(puzzle.matches.map(match => [match.id, { home: 0, away: 0 }]))
     const check = async () => {
       const initial = await start()
-      const result = await command('submit', { attemptId: initial.result.attempt.id, inputs }, initial.revision)
-      expect(result.status).toBe(200)
+      const result = await command('submit', { attemptId: initial.result.attempt.id, inputs, timeTakenSec: 60 }, initial.revision)
+      expect(result).toMatchObject({ status: 200 })
       return result.body.data.result
     }
     const detailed = await check()
