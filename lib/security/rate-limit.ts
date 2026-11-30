@@ -32,7 +32,7 @@ export const RATE_LIMIT_RULES = {
   progress: { name: 'progress', limit: 120, window: '1 h', windowMs: 3_600_000 },
   hint: { name: 'hint', limit: 30, window: '1 h', windowMs: 3_600_000 },
   answer: { name: 'answer', limit: 10, window: '1 h', windowMs: 3_600_000 },
-  analyze: { name: 'analyze-board', limit: 120, window: '1 h', windowMs: 3_600_000 },
+  analyze: { name: 'analyze-board', limit: 600, window: '1 h', windowMs: 3_600_000 },
   // Authenticated /api/v1 GET reads, counted per user.
   read: { name: 'v1-read', limit: 120, window: '1 m', windowMs: 60_000 },
   telemetry: { name: 'telemetry', limit: 60, window: '1 m', windowMs: 60_000 }
