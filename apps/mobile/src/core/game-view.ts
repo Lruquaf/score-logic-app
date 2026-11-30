@@ -1,6 +1,6 @@
-import type { campaignCatalogItemSchema, userProgressItemSchema } from '@scorelogic/contracts'
+import { PUZZLE_MODE_VALUES, isKnown, type campaignCatalogItemSchema, type userProgressItemSchema } from '@scorelogic/contracts'
 import type { BoardAnalysis, Draft, Feedback, Puzzle, PuzzleData, Scores, Side, Snapshot } from './types.ts'
-import { source, terminal } from './puzzle.ts'
+import { puzzleLabel, source, terminal } from './puzzle.ts'
 
 export type CatalogItem = ReturnType<typeof campaignCatalogItemSchema.parse>
 export type SavedProgress = ReturnType<typeof userProgressItemSchema.parse>
@@ -46,7 +46,7 @@ export function continueTarget(drafts: Draft[], catalog: CatalogItem[], daily: P
     const cap = (value: string) => `${value.charAt(0)}${value.slice(1).toLowerCase()}`
     return {
       target: isDaily ? 'daily' : item!.id,
-      title: isDaily ? 'Daily puzzle' : `${cap(item!.campaignPack)} · Level ${item!.campaignLevel}`,
+      title: known && !isKnown(PUZZLE_MODE_VALUES, known.puzzle.mode) ? puzzleLabel(known.puzzle) : isDaily ? 'Daily puzzle' : `${cap(item!.campaignPack)} · Level ${item!.campaignLevel}`,
       elapsedSec: snapshot.elapsedTimeSec ?? 0,
       filled: matches.filter(score => score.home != null && score.away != null).length,
       total: matches.length,

@@ -3,10 +3,10 @@ import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { Button, IconButton, SheetScope, Txt, haptic, useToast } from '../../kit/index.ts'
 import { useReducedMotionPreference } from '../../motion/useReducedMotion.ts'
-import { analyzeModeFor } from '@scorelogic/contracts'
+import { PUZZLE_MODE_VALUES, analyzeModeFor, isKnown } from '@scorelogic/contracts'
 import { boardKey, boardVerdict, checkedFeedback, twoPanelLayout } from '../../../core/game-view.ts'
 import { editBlockingCommand, type GameState } from '../../../core/controller.ts'
-import { terminal } from '../../../core/puzzle.ts'
+import { puzzleLabel, terminal } from '../../../core/puzzle.ts'
 import type { Draft, Envelope, Puzzle, PuzzleData } from '../../../core/types.ts'
 import type { Services } from '../../services.ts'
 import { color, motion, radius, space } from '../../theme/tokens.ts'
@@ -34,6 +34,7 @@ const ENTRANCE_MS = 1000
 const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 export function gameTitle(puzzle: Puzzle) {
+  if (!isKnown(PUZZLE_MODE_VALUES, puzzle.mode)) return puzzleLabel(puzzle)
   if (puzzle.mode === 'daily' && puzzle.dailyDate) { const [, month, day] = puzzle.dailyDate.split('-').map(Number); return `Daily · ${day} ${months[month - 1]}` }
   const pack = puzzle.campaignPack ?? ''
   return `${pack.charAt(0)}${pack.slice(1).toLowerCase()} · Level ${puzzle.campaignLevel}`
